@@ -40,7 +40,7 @@
       <a href="uebersicht.html" class="top-cat">Betrieb</a>
       <a href="kalkulation.html" class="sub-item" data-benoetigt-recht="vollzugriff">SR-Kalkulation</a>
 
-      <a href="../tickets.html" class="top-cat">Tickets</a>
+      <a href="../tickets.html" class="top-cat">Tickets <span id="tickets-badge" class="nav-badge" style="display:none;"></span></a>
     </nav>
     <div style="margin-top:auto; padding-top:20px;">
       <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
@@ -78,6 +78,7 @@
 (async () => {
   const admin = await sylegroRequireAdmin();
   if (!admin) return;
+  sylegroTicketBadgeAnzeigen(true);
   sylegroApplyAdminNavVisibility(admin);
 })();
 </script>

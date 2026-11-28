@@ -16,7 +16,7 @@
       <a href="offerten.html">Offerten</a>
       <a href="vertraege.html">Verträge</a>
       <a href="kontakte.html" class="active">Kontakte</a>
-      <a href="tickets.html" data-benoetigt-ticket-zugriff="1">Tickets</a>
+      <a href="tickets.html" data-benoetigt-ticket-zugriff="1">Tickets <span id="tickets-badge" class="nav-badge" style="display:none;"></span></a>
       <div class="section-label">Meine Leistungen</div>
       <a href="unterhaltsreinigung.html" data-service="uhr">Unterhaltsreinigung</a>
       <a href="spezialreinigung.html" data-service="spezial">Spezialreinigung</a>
@@ -52,6 +52,7 @@
     const kunde = await sylegroRequireLogin();
     if (!kunde) return;
     sylegroApplyNavVisibility(kunde);
+    sylegroTicketBadgeAnzeigen(false);
   })();
 </script>
 </body>

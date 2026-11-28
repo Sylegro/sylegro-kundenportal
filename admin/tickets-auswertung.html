@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin – Ticket-Auswertung | Sylegro Portal</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">Sylegro <small>Admin</small></div>
+    <nav>
+      <a href="kunden/uebersicht.html" class="top-cat">Kunden</a>
+
+      <a href="mitarbeiter/uebersicht.html" class="top-cat">Mitarbeiter</a>
+
+      <a href="betrieb/uebersicht.html" class="top-cat">Betrieb</a>
+
+      <a href="tickets.html" class="top-cat">Tickets <span id="tickets-badge" class="nav-badge" style="display:none;"></span></a>
+      <a href="tickets.html" class="sub-item">Alle Tickets</a>
+      <a href="tickets-auswertung.html" class="sub-item active" data-benoetigt-recht="vollzugriff">Auswertung</a>
+    </nav>
+    <div style="margin-top:auto; padding-top:20px;">
+      <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1>Ticket-Auswertung</h1>
+    </div>
+
+    <div id="kein-zugriff" class="card versteckt">
+      <p class="hint">Diese Seite ist nur für Vollzugriff-Admins sichtbar.</p>
+    </div>
+
+    <div id="auswertung-inhalt" class="versteckt">
+
+      <div class="card">
+        <h2>Übersicht</h2>
+        <div class="form-grid" id="kennzahlen-kacheln">
+          <div><strong>Offene Tickets</strong><div id="kz-offen" style="font-size:1.6rem;">—</div></div>
+          <div><strong>In Bearbeitung</strong><div id="kz-in-bearbeitung" style="font-size:1.6rem;">—</div></div>
+          <div><strong>Überfällig</strong><div id="kz-ueberfaellig" style="font-size:1.6rem; color:var(--color-danger);">—</div></div>
+          <div><strong>Erledigt (total)</strong><div id="kz-erledigt" style="font-size:1.6rem;">—</div></div>
+          <div><strong>Ø Bearbeitungszeit</strong><div id="kz-bearbeitungszeit" style="font-size:1.6rem;">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Tickets pro Kategorie</h2>
+        <table>
+          <thead><tr><th>Kategorie</th><th>Anzahl</th></tr></thead>
+          <tbody id="kategorie-tabelle"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Tickets pro Kunde</h2>
+        <table>
+          <thead><tr><th>Kunde</th><th>Anzahl</th><th>Davon offen</th></tr></thead>
+          <tbody id="kunde-tabelle"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Tickets pro Mitarbeiter</h2>
+        <table>
+          <thead><tr><th>Mitarbeiter</th><th>Zugewiesen</th><th>Davon offen</th></tr></thead>
+          <tbody id="mitarbeiter-tabelle"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Überfällige Tickets</h2>
+        <table>
+          <thead><tr><th>Nr.</th><th>Kunde</th><th>Betreff</th><th>Frist</th><th></th></tr></thead>
+          <tbody id="ueberfaellig-tabelle"><tr><td colspan="5" class="hint">Keine überfälligen Tickets.</td></tr></tbody>
+        </table>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/supabase-client.js"></script>
+<script src="../assets/auth.js"></script>
+<script>
+  const KATEGORIE_LABEL = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
+
+  function formatDauer(stunden) {
+    if (stunden == null || isNaN(stunden)) return '—';
+    if (stunden < 24) return Math.round(stunden) + ' Std.';
+    return (stunden / 24).toFixed(1) + ' Tage';
+  }
+
+  async function ladeAuswertung() {
+    const { data: tickets, error } = await supabaseClient
+      .from('tickets')
+      .select('*, customers(firma)');
+
+    if (error) {
+      document.getElementById('auswertung-inhalt').innerHTML = '<p class="hint">Fehler beim Laden: ' + error.message + '</p>';
+      return;
+    }
+
+    const { data: admins } = await supabaseClient.from('profiles').select('id, display_name').eq('role', 'admin');
+    const adminName = {};
+    (admins || []).forEach(a => { adminName[a.id] = a.display_name || 'Unbenant'; });
+
+    const alle = tickets || [];
+    const jetzt = new Date();
+
+    const offen = alle.filter(t => t.status === 'offen').length;
+    const inBearbeitung = alle.filter(t => t.status === 'in_bearbeitung').length;
+    const erledigt = alle.filter(t => t.status === 'erledigt');
+    const ueberfaellig = alle.filter(t => t.status !== 'erledigt' && t.frist && new Date(t.frist) < jetzt);
+
+    document.getElementById('kz-offen').textContent = offen;
+    document.getElementById('kz-in-bearbeitung').textContent = inBearbeitung;
+    document.getElementById('kz-ueberfaellig').textContent = ueberfaellig.length;
+    document.getElementById('kz-erledigt').textContent = erledigt.length;
+
+    const bearbeitungszeiten = erledigt
+      .filter(t => t.geschlossen_am && t.erstellt_am)
+      .map(t => (new Date(t.geschlossen_am) - new Date(t.erstellt_am)) / 36e5);
+    const avg = bearbeitungszeiten.length
+      ? bearbeitungszeiten.reduce((a, b) => a + b, 0) / bearbeitungszeiten.length
+      : null;
+    document.getElementById('kz-bearbeitungszeit').textContent = formatDauer(avg);
+
+    // Pro Kategorie
+    const proKategorie = {};
+    alle.forEach(t => { proKategorie[t.kategorie] = (proKategorie[t.kategorie] || 0) + 1; });
+    const katBody = document.getElementById('kategorie-tabelle');
+    katBody.innerHTML = Object.keys(KATEGORIE_LABEL).map(k =>
+      '<tr><td>' + KATEGORIE_LABEL[k] + '</td><td>' + (proKategorie[k] || 0) + '</td></tr>'
+    ).join('');
+
+    // Pro Kunde
+    const proKunde = {};
+    alle.forEach(t => {
+      const name = t.customers ? t.customers.firma : 'Unbekannt';
+      if (!proKunde[name]) proKunde[name] = { anzahl: 0, offen: 0 };
+      proKunde[name].anzahl++;
+      if (t.status !== 'erledigt') proKunde[name].offen++;
+    });
+    const kundeBody = document.getElementById('kunde-tabelle');
+    const kundeEintraege = Object.entries(proKunde).sort((a, b) => b[1].anzahl - a[1].anzahl);
+    kundeBody.innerHTML = kundeEintraege.length
+      ? kundeEintraege.map(([name, w]) => '<tr><td>' + name + '</td><td>' + w.anzahl + '</td><td>' + w.offen + '</td></tr>').join('')
+      : '<tr><td colspan="3" class="hint">Keine Tickets vorhanden.</td></tr>';
+
+    // Pro Mitarbeiter
+    const proMitarbeiter = {};
+    alle.forEach(t => {
+      if (!t.zustaendig_mitarbeiter_id) return;
+      const name = adminName[t.zustaendig_mitarbeiter_id] || 'Unbenannt';
+      if (!proMitarbeiter[name]) proMitarbeiter[name] = { anzahl: 0, offen: 0 };
+      proMitarbeiter[name].anzahl++;
+      if (t.status !== 'erledigt') proMitarbeiter[name].offen++;
+    });
+    const mitarbeiterBody = document.getElementById('mitarbeiter-tabelle');
+    const mitarbeiterEintraege = Object.entries(proMitarbeiter).sort((a, b) => b[1].anzahl - a[1].anzahl);
+    mitarbeiterBody.innerHTML = mitarbeiterEintraege.length
+      ? mitarbeiterEintraege.map(([name, w]) => '<tr><td>' + name + '</td><td>' + w.anzahl + '</td><td>' + w.offen + '</td></tr>').join('')
+      : '<tr><td colspan="3" class="hint">Keine Zuweisungen vorhanden.</td></tr>';
+
+    // Überfällig im Detail
+    const ueberfaelligBody = document.getElementById('ueberfaellig-tabelle');
+    if (ueberfaellig.length === 0) {
+      ueberfaelligBody.innerHTML = '<tr><td colspan="5" class="hint">Keine überfälligen Tickets.</td></tr>';
+    } else {
+      ueberfaelligBody.innerHTML = ueberfaellig
+        .sort((a, b) => new Date(a.frist) - new Date(b.frist))
+        .map(t =>
+          '<tr><td>T-' + t.nummer + '</td>' +
+          '<td>' + (t.customers ? t.customers.firma : '—') + '</td>' +
+          '<td>' + t.betreff + '</td>' +
+          '<td>' + new Date(t.frist).toLocaleDateString('de-CH') + '</td>' +
+          '<td><a class="btn small" href="ticket-detail.html?id=' + t.id + '">Details</a></td></tr>'
+        ).join('');
+    }
+  }
+
+  (async function () {
+    const admin = await sylegroRequireAdmin();
+    if (!admin) return;
+    sylegroTicketBadgeAnzeigen(true);
+    sylegroApplyAdminNavVisibility(admin);
+
+    if (!admin.istVollzugriff) {
+      document.getElementById('kein-zugriff').classList.remove('versteckt');
+      return;
+    }
+    document.getElementById('auswertung-inhalt').classList.remove('versteckt');
+    await ladeAuswertung();
+  })();
+</script>
+</body>
+</html>

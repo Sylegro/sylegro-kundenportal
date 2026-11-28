@@ -660,3 +660,20 @@ tr:last-child td { border-bottom: none; }
 .liegenschaft-link:hover {
   text-decoration: underline;
 }
+
+/* Benachrichtigungs-Punkt neben "Tickets" in der Seitenleiste (Kunde + Admin) */
+.nav-badge {
+  display: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: middle;
+}

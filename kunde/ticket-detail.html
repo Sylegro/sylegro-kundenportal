@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket-Details | Sylegro Kundenportal</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">Sylegro <small>Kundenportal (<span data-kundenname>…</span>)</small></div>
+    <nav>
+      <a href="dashboard.html">Übersicht</a>
+      <a href="rechnungen.html">Rechnungen</a>
+      <a href="offerten.html">Offerten</a>
+      <a href="vertraege.html">Verträge</a>
+      <a href="kontakte.html">Kontakte</a>
+      <a href="tickets.html" class="active" data-benoetigt-ticket-zugriff="1">Tickets <span id="tickets-badge" class="nav-badge" style="display:none;"></span></a>
+      <div class="section-label">Meine Leistungen</div>
+      <a href="unterhaltsreinigung.html" data-service="uhr">Unterhaltsreinigung</a>
+      <a href="spezialreinigung.html" data-service="spezial">Spezialreinigung</a>
+      <a href="baureinigung.html" data-service="bau">Baureinigung</a>
+      <a href="hauswartung.html" data-service="hauswartung">Hauswartung</a>
+    </nav>
+    <div style="margin-top:auto; padding-top:20px;">
+      <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1><a href="tickets.html" style="text-decoration:none; color:inherit;">← Tickets</a></h1>
+    </div>
+
+    <div id="lade-hinweis" class="card"><p class="hint">Lade Ticket…</p></div>
+
+    <div id="ticket-inhalt" class="versteckt">
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2 id="t-betreff" style="margin-bottom:4px;"></h2>
+            <div class="hint" id="t-nummer"></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <span class="badge" id="t-status-badge"></span>
+            <span class="badge" id="t-kategorie-badge"></span>
+            <span class="badge" id="t-dringlichkeit-badge"></span>
+          </div>
+        </div>
+
+        <div id="t-sylegro-hinweis" class="hint versteckt" style="margin-top:10px; padding:8px; border-radius:6px; background:var(--color-primary-bg);">
+          Dieses Ticket wurde von Sylegro an dich gerichtet.
+        </div>
+
+        <div class="form-grid" style="margin-top:16px;">
+          <div><strong>Liegenschaft</strong><div id="t-liegenschaft">—</div></div>
+          <div><strong>Erstellt am</strong><div id="t-erstellt-am">—</div></div>
+          <div><strong>Frist</strong><div id="t-frist">—</div></div>
+        </div>
+
+        <div style="margin-top:16px;">
+          <strong>Beschreibung</strong>
+          <div id="t-beschreibung" style="margin-top:4px; white-space:pre-wrap;">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Anhänge</h2>
+        <div id="anhaenge-liste"><p class="hint">Keine Anhänge.</p></div>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:14px;">
+          <input type="file" id="anhang-datei">
+          <button type="button" class="btn" id="anhang-hochladen-btn">Anhang hinzufügen</button>
+        </div>
+        <div id="anhang-status-text" class="hint" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Gesprächsverlauf</h2>
+        <div id="kommentare-liste"><p class="hint">Noch keine Nachrichten.</p></div>
+        <div style="margin-top:14px;">
+          <textarea id="kommentar-text" rows="3" placeholder="Nachricht schreiben…" style="width:100%;"></textarea>
+          <div style="margin-top:8px;">
+            <button type="button" class="btn primary" id="kommentar-senden-btn">Senden</button>
+          </div>
+          <div id="kommentar-status-text" class="hint" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Änderungsverlauf</h2>
+        <div id="verlauf-liste"><p class="hint">—</p></div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/supabase-client.js"></script>
+<script src="../assets/auth.js"></script>
+<script>
+  const STATUS_LABEL = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+  const STATUS_KLASSE = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
+  const KATEGORIE_LABEL = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
+  const KATEGORIE_KLASSE = { zusatzleistung: 'neutral', reklamation: 'danger', stoerungsmeldung: 'warning', sonstiges: 'neutral' };
+  const DRINGLICHKEIT_LABEL = { niedrig: 'Niedrig', normal: 'Normal', hoch: 'Hoch' };
+  const DRINGLICHKEIT_KLASSE = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
+  const EREIGNIS_LABEL = {
+    erstellt: 'Ticket erstellt',
+    status_geaendert: 'Status geändert',
+    dringlichkeit_geaendert: 'Dringlichkeit geändert',
+    kategorie_geaendert: 'Kategorie geändert',
+    zustaendigkeit_geaendert: 'Zuständigkeit geändert'
+  };
+
+  let kundeGlobal = null;
+  let ticketGlobal = null;
+  const ticketId = new URLSearchParams(location.search).get('id');
+
+  // Namen-Cache: löst Kontakt- und Mitarbeiter-IDs in Anzeigenamen auf.
+  const kontaktNameCache = {};
+  const mitarbeiterNameCache = {};
+
+  async function kontaktName(id) {
+    if (!id) return null;
+    if (kontaktNameCache[id]) return kontaktNameCache[id];
+    const { data } = await supabaseClient.from('contact_persons').select('name').eq('id', id).single();
+    kontaktNameCache[id] = data ? data.name : 'Unbekannt';
+    return kontaktNameCache[id];
+  }
+
+  async function mitarbeiterNameAnzeigen(id) {
+    if (!id) return null;
+    if (mitarbeiterNameCache[id]) return mitarbeiterNameCache[id];
+    const { data } = await supabaseClient.rpc('mitarbeiter_name', { p_id: id });
+    mitarbeiterNameCache[id] = data || 'Sylegro';
+    return mitarbeiterNameCache[id];
+  }
+
+  async function autorName(kontaktId, mitarbeiterId) {
+    if (kontaktId) return await kontaktName(kontaktId);
+    if (mitarbeiterId) return 'Sylegro – ' + (await mitarbeiterNameAnzeigen(mitarbeiterId));
+    return 'Unbekannt';
+  }
+
+  function formatDatum(ts) {
+    if (!ts) return '—';
+    return new Date(ts).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  async function ladeTicket() {
+    const { data: t, error } = await supabaseClient
+      .from('tickets')
+      .select('*, properties(name)')
+      .eq('id', ticketId)
+      .single();
+
+    if (error || !t) {
+      document.getElementById('lade-hinweis').innerHTML = '<p class="hint">Ticket nicht gefunden oder kein Zugriff.</p>';
+      return;
+    }
+
+    ticketGlobal = t;
+    document.getElementById('lade-hinweis').classList.add('versteckt');
+    document.getElementById('ticket-inhalt').classList.remove('versteckt');
+
+    document.getElementById('t-betreff').textContent = t.betreff;
+    document.getElementById('t-nummer').textContent = 'T-' + t.nummer;
+    document.getElementById('t-status-badge').textContent = STATUS_LABEL[t.status] || t.status;
+    document.getElementById('t-status-badge').className = 'badge ' + (STATUS_KLASSE[t.status] || 'neutral');
+    document.getElementById('t-kategorie-badge').textContent = KATEGORIE_LABEL[t.kategorie] || t.kategorie;
+    document.getElementById('t-kategorie-badge').className = 'badge ' + (KATEGORIE_KLASSE[t.kategorie] || 'neutral');
+    document.getElementById('t-dringlichkeit-badge').textContent = DRINGLICHKEIT_LABEL[t.dringlichkeit] || t.dringlichkeit;
+    document.getElementById('t-dringlichkeit-badge').className = 'badge ' + (DRINGLICHKEIT_KLASSE[t.dringlichkeit] || 'neutral');
+    document.getElementById('t-liegenschaft').textContent = t.properties ? t.properties.name : '—';
+    document.getElementById('t-erstellt-am').textContent = formatDatum(t.erstellt_am);
+    document.getElementById('t-frist').textContent = formatDatum(t.frist) + (t.status !== 'erledigt' && t.frist && new Date(t.frist) < new Date() ? ' (überfällig)' : '');
+    document.getElementById('t-beschreibung').textContent = t.beschreibung || '—';
+
+    if (t.erstellt_von_mitarbeiter_id) {
+      document.getElementById('t-sylegro-hinweis').classList.remove('versteckt');
+    }
+
+    await sylegroTicketAlsGesehenMarkieren(ticketId);
+  }
+
+  async function ladeAnhaenge() {
+    const { data: anhaenge } = await supabaseClient
+      .from('ticket_anhaenge')
+      .select('*')
+      .eq('ticket_id', ticketId)
+      .order('hochgeladen_am');
+
+    const liste = document.getElementById('anhaenge-liste');
+    if (!anhaenge || anhaenge.length === 0) {
+      liste.innerHTML = '<p class="hint">Keine Anhänge.</p>';
+      return;
+    }
+
+    liste.innerHTML = '';
+    for (const a of anhaenge) {
+      const name = await autorName(a.hochgeladen_von_kontakt_id, a.hochgeladen_von_mitarbeiter_id);
+      const zeile = document.createElement('div');
+      zeile.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--color-border);';
+      zeile.innerHTML =
+        '<div>' + a.dateiname + '<div class="hint">' + name + ' · ' + formatDatum(a.hochgeladen_am) + '</div></div>' +
+        '<button type="button" class="btn small anhang-ansehen-btn" data-pfad="' + a.pfad + '">Ansehen</button>';
+      liste.appendChild(zeile);
+    }
+
+    liste.querySelectorAll('.anhang-ansehen-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const { data } = await supabaseClient.storage.from('ticket-fotos').createSignedUrl(btn.dataset.pfad, 300);
+        if (data) window.open(data.signedUrl, '_blank');
+      });
+    });
+  }
+
+  async function ladeKommentare() {
+    const { data: kommentare } = await supabaseClient
+      .from('ticket_kommentare')
+      .select('*')
+      .eq('ticket_id', ticketId)
+      .order('erstellt_am');
+
+    const liste = document.getElementById('kommentare-liste');
+    if (!kommentare || kommentare.length === 0) {
+      liste.innerHTML = '<p class="hint">Noch keine Nachrichten.</p>';
+      return;
+    }
+
+    liste.innerHTML = '';
+    for (const k of kommentare) {
+      const name = await autorName(k.erstellt_von_kontakt_id, k.erstellt_von_mitarbeiter_id);
+      const zeile = document.createElement('div');
+      zeile.style.cssText = 'padding:10px 0; border-bottom:1px solid var(--color-border);';
+      zeile.innerHTML =
+        '<div class="hint">' + name + ' · ' + formatDatum(k.erstellt_am) + '</div>' +
+        '<div style="white-space:pre-wrap; margin-top:4px;">' + k.text.replace(/</g, '&lt;') + '</div>';
+      liste.appendChild(zeile);
+    }
+  }
+
+  async function ladeVerlauf() {
+    const { data: verlauf } = await supabaseClient
+      .from('ticket_verlauf')
+      .select('*')
+      .eq('ticket_id', ticketId)
+      .order('geaendert_am');
+
+    const liste = document.getElementById('verlauf-liste');
+    if (!verlauf || verlauf.length === 0) {
+      liste.innerHTML = '<p class="hint">—</p>';
+      return;
+    }
+
+    liste.innerHTML = '';
+    for (const v of verlauf) {
+      const name = await autorName(v.geaendert_von_kontakt_id, v.geaendert_von_mitarbeiter_id);
+      let text = EREIGNIS_LABEL[v.ereignis] || v.ereignis;
+      if (v.ereignis === 'status_geaendert') {
+        text += ': ' + (STATUS_LABEL[v.alter_wert] || v.alter_wert) + ' → ' + (STATUS_LABEL[v.neuer_wert] || v.neuer_wert);
+      } else if (v.ereignis === 'dringlichkeit_geaendert') {
+        text += ': ' + (DRINGLICHKEIT_LABEL[v.alter_wert] || v.alter_wert) + ' → ' + (DRINGLICHKEIT_LABEL[v.neuer_wert] || v.neuer_wert);
+      } else if (v.ereignis === 'kategorie_geaendert') {
+        text += ': ' + (KATEGORIE_LABEL[v.alter_wert] || v.alter_wert) + ' → ' + (KATEGORIE_LABEL[v.neuer_wert] || v.neuer_wert);
+      } else if (v.ereignis === 'zustaendigkeit_geaendert') {
+        text = 'Zuständigkeit angepasst';
+      }
+      const zeile = document.createElement('div');
+      zeile.style.cssText = 'padding:6px 0; border-bottom:1px solid var(--color-border); font-size:0.9rem;';
+      zeile.innerHTML = '<span class="hint">' + formatDatum(v.geaendert_am) + ' · ' + name + '</span> — ' + text;
+      liste.appendChild(zeile);
+    }
+  }
+
+  document.getElementById('kommentar-senden-btn').addEventListener('click', async () => {
+    const text = document.getElementById('kommentar-text').value.trim();
+    const statusText = document.getElementById('kommentar-status-text');
+    if (!text) { statusText.textContent = 'Bitte eine Nachricht eingeben.'; return; }
+
+    const btn = document.getElementById('kommentar-senden-btn');
+    btn.disabled = true;
+    statusText.textContent = 'Wird gesendet…';
+
+    const { error } = await supabaseClient.from('ticket_kommentare').insert({ ticket_id: ticketId, text });
+    if (error) {
+      statusText.textContent = 'Fehler: ' + error.message;
+    } else {
+      document.getElementById('kommentar-text').value = '';
+      statusText.textContent = '';
+      await ladeKommentare();
+    }
+    btn.disabled = false;
+  });
+
+  document.getElementById('anhang-hochladen-btn').addEventListener('click', async () => {
+    const datei = document.getElementById('anhang-datei').files[0];
+    const statusText = document.getElementById('anhang-status-text');
+    if (!datei) { statusText.textContent = 'Bitte zuerst eine Datei auswählen.'; return; }
+
+    const btn = document.getElementById('anhang-hochladen-btn');
+    btn.disabled = true;
+    statusText.textContent = 'Wird hochgeladen…';
+
+    try {
+      const pfad = kundeGlobal.customerId + '/' + Date.now() + '-' + datei.name;
+      const { error: fehlerUpload } = await supabaseClient.storage.from('ticket-fotos').upload(pfad, datei);
+      if (fehlerUpload) throw new Error(fehlerUpload.message);
+
+      const { error: fehlerEinfuegen } = await supabaseClient.from('ticket_anhaenge').insert({
+        ticket_id: ticketId, pfad, dateiname: datei.name
+      });
+      if (fehlerEinfuegen) throw new Error(fehlerEinfuegen.message);
+
+      document.getElementById('anhang-datei').value = '';
+      statusText.textContent = '';
+      await ladeAnhaenge();
+    } catch (e) {
+      statusText.textContent = 'Fehler: ' + e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  (async function () {
+    if (!ticketId) {
+      document.getElementById('lade-hinweis').innerHTML = '<p class="hint">Kein Ticket angegeben.</p>';
+      return;
+    }
+    const kunde = await sylegroRequireLogin();
+    if (!kunde) return;
+    kundeGlobal = kunde;
+    sylegroApplyNavVisibility(kunde);
+    sylegroTicketBadgeAnzeigen(false);
+
+    await ladeTicket();
+    if (ticketGlobal) {
+      await ladeAnhaenge();
+      await ladeKommentare();
+      await ladeVerlauf();
+    }
+  })();
+</script>
+</body>
+</html>

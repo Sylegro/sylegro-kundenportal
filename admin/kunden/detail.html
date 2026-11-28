@@ -20,7 +20,7 @@
 
       <a href="../betrieb/uebersicht.html" class="top-cat">Betrieb</a>
 
-      <a href="../tickets.html" class="top-cat">Tickets</a>
+      <a href="../tickets.html" class="top-cat">Tickets <span id="tickets-badge" class="nav-badge" style="display:none;"></span></a>
     </nav>
     <div style="margin-top:auto; padding-top:20px;">
       <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
@@ -359,7 +359,7 @@
 
       <div class="tab-panel hidden" data-tab="tickets">
         <table>
-          <thead><tr><th>Nr.</th><th>Betreff</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nr.</th><th>Betreff</th><th>Kategorie</th><th>Dringlichkeit</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
           <tbody id="tickets-tabelle"></tbody>
         </table>
         <p class="hint" id="tickets-leer" style="display:none;">Noch keine Tickets für diesen Kunden.</p>
@@ -1375,7 +1375,7 @@ async function ladeTickets() {
     .order('erstellt_am', { ascending: false });
 
   if (error) {
-    body.innerHTML = '<tr><td colspan="6" class="hint">Fehler beim Laden: ' + error.message + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="9" class="hint">Fehler beim Laden: ' + error.message + '</td></tr>';
     return;
   }
 
@@ -1387,32 +1387,32 @@ async function ladeTickets() {
   (admins || []).forEach(a => { adminName[a.id] = a.display_name || 'Unbenannt'; });
 
   const statusLabel = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+  const statusKlasse = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
+  const kategorieLabel = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
+  const kategorieKlasse = { zusatzleistung: 'neutral', reklamation: 'danger', stoerungsmeldung: 'warning', sonstiges: 'neutral' };
+  const dringlichkeitLabel = { niedrig: 'Niedrig', normal: 'Normal', hoch: 'Hoch' };
+  const dringlichkeitKlasse = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
 
   (tickets || []).forEach(t => {
     const tr = document.createElement('tr');
     tr.innerHTML =
       '<td>T-' + t.nummer + '</td>' +
       '<td>' + t.betreff + '</td>' +
+      '<td><span class="badge ' + (kategorieKlasse[t.kategorie] || 'neutral') + '">' + (kategorieLabel[t.kategorie] || t.kategorie) + '</span></td>' +
+      '<td><span class="badge ' + (dringlichkeitKlasse[t.dringlichkeit] || 'neutral') + '">' + (dringlichkeitLabel[t.dringlichkeit] || t.dringlichkeit) + '</span></td>' +
       '<td>' + (t.properties ? t.properties.name : '—') + '</td>' +
       '<td>' + (adminName[t.zustaendig_mitarbeiter_id] || '—') + '</td>' +
       '<td>' + new Date(t.erstellt_am).toLocaleDateString('de-CH') + '</td>' +
-      '<td><select data-id="' + t.id + '" class="ticket-status-select">' +
-        ['offen', 'in_bearbeitung', 'erledigt'].map(s => '<option value="' + s + '"' + (s === t.status ? ' selected' : '') + '>' + statusLabel[s] + '</option>').join('') +
-      '</select></td>';
+      '<td><span class="badge ' + (statusKlasse[t.status] || 'neutral') + '">' + (statusLabel[t.status] || t.status) + '</span></td>' +
+      '<td><a class="btn small" href="../ticket-detail.html?id=' + t.id + '">Details</a></td>';
     body.appendChild(tr);
-  });
-
-  body.querySelectorAll('.ticket-status-select').forEach(sel => {
-    sel.addEventListener('change', async () => {
-      const { error: fehlerStatus } = await supabaseClient.from('tickets').update({ status: sel.value }).eq('id', sel.dataset.id);
-      if (fehlerStatus) alert('Fehler beim Speichern: ' + fehlerStatus.message);
-    });
   });
 }
 
 (async function () {
   const admin = await sylegroRequireAdmin();
   if (!admin) return;
+  sylegroTicketBadgeAnzeigen(true);
   eingeloggterAdmin = admin;
   initTabsScoped();
   sylegroApplyAdminNavVisibility(admin);

@@ -12,7 +12,7 @@
 async function sylegroRequireLogin() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (!session) {
-    window.location.href = "../login.html";
+    window.location.href = "/sylegro-kundenportal/login.html";
     return null;
   }
 
@@ -23,7 +23,7 @@ async function sylegroRequireLogin() {
     .single();
 
   if (error || !profile || profile.role !== 'kunde' || !profile.customer_id) {
-    window.location.href = "../login.html";
+    window.location.href = "/sylegro-kundenportal/login.html";
     return null;
   }
 
@@ -59,7 +59,7 @@ async function sylegroRequireLogin() {
 
 async function sylegroLogout() {
   await supabaseClient.auth.signOut();
-  window.location.href = "../login.html";
+  window.location.href = "/sylegro-kundenportal/login.html";
 }
 
 // Auf jeder Admin-Seite (in /admin) ganz oben aufrufen:
@@ -83,7 +83,7 @@ async function sylegroLogout() {
 async function sylegroRequireAdmin() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (!session) {
-    window.location.href = "../login.html";
+    window.location.href = "/sylegro-kundenportal/login.html";
     return null;
   }
 
@@ -94,7 +94,7 @@ async function sylegroRequireAdmin() {
     .single();
 
   if (error || !profile || profile.role !== 'admin') {
-    window.location.href = "../login.html";
+    window.location.href = "/sylegro-kundenportal/login.html";
     return null;
   }
 
@@ -111,6 +111,7 @@ async function sylegroRequireAdmin() {
   }
 
   return {
+    id: session.user.id,
     name: profile.display_name || 'Admin',
     typ: typ,
     istVollzugriff: istVollzugriff,
@@ -171,4 +172,54 @@ function sylegroApplyAdminNavVisibility(admin) {
       el.style.display = "none";
     }
   });
+}
+
+
+// =====================================================================
+// Ticket-Benachrichtigungen (In-App-Hinweis, kein E-Mail-Versand)
+// =====================================================================
+// Zaehlt Tickets, bei denen seit dem letzten Besuch dieser Seite etwas
+// passiert ist. "Gesehen" wird pro Ticket und pro Seite (Kunde/Sylegro)
+// gespeichert, nicht pro einzelner Person -- sobald irgendein Mitarbeiter
+// das Ticket angesehen hat, gilt es fuer die Sylegro-Seite als gesehen.
+async function sylegroTicketBenachrichtigungen(istAdmin) {
+  try {
+    const spalte = istAdmin ? 'zuletzt_gesehen_sylegro_am' : 'zuletzt_gesehen_kunde_am';
+    const { data, error } = await supabaseClient
+      .from('tickets')
+      .select(`id, zuletzt_aktivitaet_am, ${spalte}`);
+    if (error || !data) return 0;
+    return data.filter(t => {
+      const gesehen = t[spalte];
+      return !gesehen || new Date(t.zuletzt_aktivitaet_am) > new Date(gesehen);
+    }).length;
+  } catch (e) {
+    return 0;
+  }
+}
+
+// Zeigt den roten Benachrichtigungs-Punkt neben "Tickets" in der Seitenleiste
+// an/aus. Auf jeder Seite mit Tickets-Link nach sylegroApplyNavVisibility()
+// bzw. sylegroApplyAdminNavVisibility() aufrufen:
+//   sylegroTicketBadgeAnzeigen(false);  // Kundenseite
+//   sylegroTicketBadgeAnzeigen(true);   // Adminseite
+async function sylegroTicketBadgeAnzeigen(istAdmin) {
+  const badge = document.getElementById('tickets-badge');
+  if (!badge) return;
+  const anzahl = await sylegroTicketBenachrichtigungen(istAdmin);
+  if (anzahl > 0) {
+    badge.textContent = anzahl > 99 ? '99+' : String(anzahl);
+    badge.style.display = 'inline-block';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+// Auf der Ticket-Detailseite aufrufen, sobald ein Ticket geoeffnet wird --
+// markiert es fuer die jeweilige Seite als gesehen (RPC, siehe
+// migration-tickets-v2.sql), damit der Benachrichtigungs-Punkt verschwindet.
+async function sylegroTicketAlsGesehenMarkieren(ticketId) {
+  try {
+    await supabaseClient.rpc('ticket_als_gesehen_markieren', { p_ticket_id: ticketId });
+  } catch (e) { /* ignorieren -- betrifft nur den Benachrichtigungs-Hinweis */ }
 }
