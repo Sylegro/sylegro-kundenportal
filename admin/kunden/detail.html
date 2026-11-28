@@ -358,6 +358,47 @@
       </div>
 
       <div class="tab-panel hidden" data-tab="tickets">
+        <div class="abschnitt-kopf">
+          <h2 style="margin:0;">Tickets</h2>
+          <button type="button" class="fab-add" id="ticket-fab" title="Ticket erstellen">+</button>
+        </div>
+
+        <div id="ticket-formular" class="versteckt form-grid">
+          <div>
+            <label>Betreff *</label>
+            <input type="text" id="ticket-betreff" placeholder="z.B. Rückfrage zu Rechnung">
+          </div>
+          <div>
+            <label>Liegenschaft (optional)</label>
+            <select id="ticket-liegenschaft"><option value="">— keine —</option></select>
+          </div>
+          <div>
+            <label>Kategorie</label>
+            <select id="ticket-kategorie">
+              <option value="zusatzleistung">Zusatzleistung</option>
+              <option value="reklamation">Reklamation</option>
+              <option value="stoerungsmeldung">Störungsmeldung</option>
+              <option value="sonstiges" selected>Sonstiges</option>
+            </select>
+          </div>
+          <div>
+            <label>Dringlichkeit</label>
+            <select id="ticket-dringlichkeit">
+              <option value="niedrig">Niedrig</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hoch">Hoch</option>
+            </select>
+          </div>
+          <div style="grid-column:1/-1;">
+            <label>Beschreibung</label>
+            <textarea id="ticket-beschreibung" rows="3"></textarea>
+          </div>
+          <div>
+            <button type="button" class="btn primary" id="ticket-absenden-btn">Ticket erstellen</button>
+            <span class="hint" id="ticket-status-text"></span>
+          </div>
+        </div>
+
         <table>
           <thead><tr><th>Nr.</th><th>Betreff</th><th>Kategorie</th><th>Dringlichkeit</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
           <tbody id="tickets-tabelle"></tbody>
@@ -1185,6 +1226,15 @@ async function ladeLiegenschaften() {
     opt.textContent = l.name;
     select.appendChild(opt);
   });
+
+  const ticketSelect = document.getElementById('ticket-liegenschaft');
+  ticketSelect.innerHTML = '<option value="">— keine —</option>';
+  (liegenschaften || []).forEach(l => {
+    const opt = document.createElement('option');
+    opt.value = l.id;
+    opt.textContent = l.name;
+    ticketSelect.appendChild(opt);
+  });
 }
 
 document.getElementById('liegenschaft-fab').addEventListener('click', () => {
@@ -1408,6 +1458,50 @@ async function ladeTickets() {
     body.appendChild(tr);
   });
 }
+
+document.getElementById('ticket-fab').addEventListener('click', () => {
+  document.getElementById('ticket-formular').classList.toggle('versteckt');
+});
+
+document.getElementById('ticket-absenden-btn').addEventListener('click', async () => {
+  const statusText = document.getElementById('ticket-status-text');
+  const betreff = document.getElementById('ticket-betreff').value.trim();
+  if (!betreff) { statusText.textContent = 'Bitte einen Betreff angeben.'; return; }
+
+  const btn = document.getElementById('ticket-absenden-btn');
+  btn.disabled = true;
+  statusText.textContent = 'Wird gesendet…';
+
+  const propertyId = document.getElementById('ticket-liegenschaft').value || null;
+  const kategorie = document.getElementById('ticket-kategorie').value;
+  const dringlichkeit = document.getElementById('ticket-dringlichkeit').value;
+  const beschreibung = document.getElementById('ticket-beschreibung').value.trim() || null;
+
+  const { error } = await supabaseClient.from('tickets').insert({
+    customer_id: kundeId,
+    property_id: propertyId,
+    betreff,
+    beschreibung,
+    kategorie,
+    dringlichkeit
+  });
+
+  if (error) {
+    statusText.textContent = 'Fehler: ' + error.message;
+    btn.disabled = false;
+    return;
+  }
+
+  document.getElementById('ticket-betreff').value = '';
+  document.getElementById('ticket-beschreibung').value = '';
+  document.getElementById('ticket-kategorie').value = 'sonstiges';
+  document.getElementById('ticket-dringlichkeit').value = 'normal';
+  document.getElementById('ticket-liegenschaft').value = '';
+  document.getElementById('ticket-formular').classList.add('versteckt');
+  statusText.textContent = '';
+  btn.disabled = false;
+  await ladeTickets();
+});
 
 (async function () {
   const admin = await sylegroRequireAdmin();
