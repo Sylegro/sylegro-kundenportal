@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontakt-Rechte | Sylegro Admin</title>
+<link rel="stylesheet" href="../../assets/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">Sylegro <small>Admin</small></div>
+    <nav>
+      <a href="uebersicht.html" class="top-cat">Kunden</a>
+      <a href="uebersicht.html" class="sub-item active">Alle Kunden</a>
+      <a href="#" class="sub-item disabled">Ansprechpartner (bald)</a>
+      <a href="#" class="sub-item disabled">Dokumente (bald)</a>
+
+      <a href="../mitarbeiter/uebersicht.html" class="top-cat">Mitarbeiter</a>
+
+      <a href="../betrieb/uebersicht.html" class="top-cat">Betrieb</a>
+    </nav>
+    <div style="margin-top:auto; padding-top:20px;">
+      <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1 id="kontakt-name-titel">Kontakt-Rechte</h1>
+      <a href="#" id="zurueck-link">← Zurück zum Kundenprofil</a>
+    </div>
+
+    <div class="card">
+      <p class="hint" id="kunde-hinweis"></p>
+
+      <div class="info-grid">
+        <div>
+          <div class="label">Name</div>
+          <div id="info-name">–</div>
+        </div>
+        <div>
+          <div class="label">Rolle</div>
+          <div id="info-rolle">–</div>
+        </div>
+        <div>
+          <div class="label">E-Mail</div>
+          <div id="info-email">–</div>
+        </div>
+        <div>
+          <div class="label">Portal-Login</div>
+          <div id="info-login-status">–</div>
+        </div>
+      </div>
+
+      <p class="hint" style="margin-top:14px;">
+        Diese Rechte gelten, sobald dieser Kontakt ein eigenes Portal-Login hat
+        (E-Mail-Adresse muss übereinstimmen). Du kannst sie schon vorher einstellen –
+        sie greifen automatisch, sobald das Login angelegt wird.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Finanzen</h2>
+      <p class="hint">Rechnungen, Angebote und preisbezogene Vertragsdaten. Standardmässig für niemanden sichtbar – nur ganz bestimmte Personen sollen Preise sehen.</p>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-finanzen"> Darf Rechnungen, Angebote und Preise sehen
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Qualitätskontrolle</h2>
+      <p class="hint">Darf im Kundenportal selbst eine Qualitätskontrolle durchführen (ersetzt die bisherige Freigabe im Kontakte-Menü).</p>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-qualitaetskontrolle"> Darf Qualitätskontrollen durchführen
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Liegenschaften</h2>
+      <p class="hint">Standardmässig sieht ein Kontakt alle Liegenschaften des Kunden. Hier lässt sich das auf bestimmte Liegenschaften einschränken (z.B. ein Hauswart, der nur für ein Objekt zuständig ist).</p>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-eingeschraenkt"> Nur bestimmte Liegenschaften sichtbar machen
+      </label>
+
+      <div id="liegenschaften-auswahl" class="versteckt" style="margin-top:10px;">
+        <div id="liegenschaften-liste"></div>
+        <p class="hint" id="liegenschaften-leer" style="display:none;">Dieser Kunde hat noch keine Liegenschaften angelegt.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../../assets/supabase-client.js"></script>
+<script src="../../assets/auth.js"></script>
+<script>
+const params = new URLSearchParams(window.location.search);
+const kontaktId = params.get('id');
+const kundeId = params.get('kunde');
+
+// Legt beim allerersten Umschalten automatisch eine kontakt_rechte-Zeile an
+// (mit sinnvollen Standardwerten fuer die restlichen Felder), danach aktualisiert
+// jeder weitere Schalter nur noch sein eigenes Feld.
+async function rechtSpeichern(feld, wert) {
+  const payload = { contact_person_id: kontaktId };
+  payload[feld] = wert;
+  const { error } = await supabaseClient.from('kontakt_rechte').upsert(payload, { onConflict: 'contact_person_id' });
+  if (error) {
+    alert('Konnte nicht gespeichert werden: ' + error.message);
+    return false;
+  }
+  return true;
+}
+
+async function ladeKontakt() {
+  const { data: kontakt } = await supabaseClient.from('contact_persons').select('*').eq('id', kontaktId).single();
+  if (!kontakt) return;
+  document.getElementById('kontakt-name-titel').textContent = 'Rechte: ' + kontakt.name;
+  document.getElementById('info-name').textContent = kontakt.name;
+  document.getElementById('info-rolle').textContent = kontakt.rolle || '–';
+  document.getElementById('info-email').textContent = kontakt.email || '–';
+  document.getElementById('zurueck-link').href = 'detail.html?id=' + kundeId;
+
+  const { data: kunde } = await supabaseClient.from('customers').select('firma').eq('id', kundeId).single();
+  document.getElementById('kunde-hinweis').textContent = 'Gehört zu: ' + (kunde ? kunde.firma : '–');
+
+  if (kontakt.email) {
+    // profiles selbst hat keine E-Mail-Spalte -- die steht nur in Supabases
+    // eigener Login-Tabelle (auth.users), auf die der Browser nicht direkt
+    // zugreifen darf. Die Funktion kontakt_hat_login() prüft das serverseitig.
+    const { data: hatLogin } = await supabaseClient.rpc('kontakt_hat_login', { kontakt_email: kontakt.email });
+    document.getElementById('info-login-status').textContent = hatLogin ? 'Vorhanden' : 'Noch kein Login';
+  } else {
+    document.getElementById('info-login-status').textContent = 'Keine E-Mail hinterlegt';
+  }
+}
+
+async function ladeRechte() {
+  const { data: rechte } = await supabaseClient.from('kontakt_rechte').select('*').eq('contact_person_id', kontaktId).maybeSingle();
+
+  document.getElementById('rk-finanzen').checked = !!(rechte && rechte.kann_finanzen_sehen);
+  document.getElementById('rk-qualitaetskontrolle').checked = !!(rechte && rechte.kann_qualitaetskontrolle);
+  document.getElementById('rk-eingeschraenkt').checked = !!(rechte && rechte.liegenschaften_eingeschraenkt);
+
+  document.getElementById('liegenschaften-auswahl').classList.toggle('versteckt', !(rechte && rechte.liegenschaften_eingeschraenkt));
+}
+
+async function ladeLiegenschaftenListe() {
+  const [{ data: alleLiegenschaften }, { data: zugewiesen }] = await Promise.all([
+    supabaseClient.from('properties').select('id, name').eq('customer_id', kundeId).order('name'),
+    supabaseClient.from('kontakt_liegenschaften').select('property_id').eq('contact_person_id', kontaktId)
+  ]);
+  const zugewieseneIds = (zugewiesen || []).map(z => z.property_id);
+
+  const liste = document.getElementById('liegenschaften-liste');
+  liste.innerHTML = '';
+  document.getElementById('liegenschaften-leer').style.display = (alleLiegenschaften && alleLiegenschaften.length > 0) ? 'none' : 'block';
+
+  (alleLiegenschaften || []).forEach(l => {
+    const label = document.createElement('label');
+    label.style.display = 'block';
+    label.style.padding = '5px 0';
+    label.innerHTML =
+      '<input type="checkbox" class="liegenschaft-checkbox" data-id="' + l.id + '"' + (zugewieseneIds.includes(l.id) ? ' checked' : '') + '> ' +
+      l.name;
+    liste.appendChild(label);
+  });
+
+  liste.querySelectorAll('.liegenschaft-checkbox').forEach(cb => {
+    cb.addEventListener('change', async () => {
+      cb.disabled = true;
+      if (cb.checked) {
+        await supabaseClient.from('kontakt_liegenschaften').insert({ contact_person_id: kontaktId, property_id: cb.dataset.id });
+      } else {
+        await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId).eq('property_id', cb.dataset.id);
+      }
+      cb.disabled = false;
+    });
+  });
+}
+
+document.getElementById('rk-finanzen').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('kann_finanzen_sehen', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+
+document.getElementById('rk-qualitaetskontrolle').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('kann_qualitaetskontrolle', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+
+document.getElementById('rk-eingeschraenkt').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('liegenschaften_eingeschraenkt', e.target.checked);
+  if (!ok) { e.target.checked = !e.target.checked; return; }
+  document.getElementById('liegenschaften-auswahl').classList.toggle('versteckt', !e.target.checked);
+});
+
+(async function () {
+  const admin = await sylegroRequireAdmin();
+  if (!admin) return;
+  await ladeKontakt();
+  await ladeRechte();
+  await ladeLiegenschaftenListe();
+})();
+</script>
+</body>
+</html>

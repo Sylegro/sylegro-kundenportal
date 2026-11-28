@@ -543,7 +543,12 @@ async function ladeFuerLiegenschaft() {
 
   const { data: { session } } = await supabaseClient.auth.getSession();
   const { data: profil } = await supabaseClient.from('profiles').select('id, display_name, kann_qualitaetskontrolle').eq('id', session.user.id).single();
-  meinProfil = profil || null;
+  // Die Qualitätskontroll-Freigabe kommt neu aus kontakt_rechte (pro Kontakt, nicht mehr
+  // pro Login). RLS liefert hier automatisch nur die eigene Zeile. Gibt es noch keine
+  // Zeile (z.B. ein alter Login ohne passenden Kontakt-Eintrag), bleibt der bisherige
+  // Wert aus profiles als Rückfalllösung bestehen.
+  const { data: kontaktRechte } = await supabaseClient.from('kontakt_rechte').select('kann_qualitaetskontrolle').maybeSingle();
+  meinProfil = profil ? { ...profil, kann_qualitaetskontrolle: kontaktRechte ? kontaktRechte.kann_qualitaetskontrolle : profil.kann_qualitaetskontrolle } : null;
 
   const { data: liegenschaften } = await supabaseClient
     .from('properties').select('id, name').eq('customer_id', kunde.customerId).eq('typ', 'reinigung').order('name');
