@@ -98,6 +98,14 @@
       </label>
     </div>
 
+    <div class="card" id="card-tickets">
+      <h2>Tickets</h2>
+      <p class="hint">Standardmässig für alle Kontakte erlaubt -- nur gezielt einzelne Personen sperren, falls noetig.</p>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-tickets"> Darf das Ticketsystem nutzen (Tickets sehen und erstellen)
+      </label>
+    </div>
+
     <div class="card" id="card-liegenschaften">
       <h2>Liegenschaften</h2>
       <p class="hint">Welche Liegenschaften darf diese Person sehen? Standardmässig sind alle ausgewählt – das bedeutet, sie sieht auch neu hinzugefügte Liegenschaften automatisch. Entferne einzelne Häkchen, um auf bestimmte Liegenschaften einzuschränken.</p>
@@ -136,6 +144,7 @@ const leereRechte = () => ({
   sieht_rechnungsstatus: false,
   sieht_qualitaetsbericht: false,
   kann_qualitaetskontrolle: false,
+  kann_tickets_nutzen: true,
   liegenschaften_eingeschraenkt: false,
   portal_login_nicht_vorgesehen: false
 });
@@ -147,6 +156,7 @@ const feldZuCheckboxId = {
   sieht_rechnungsstatus: 'rk-rechnungsstatus',
   sieht_qualitaetsbericht: 'rk-qualitaetsbericht',
   kann_qualitaetskontrolle: 'rk-qualitaetskontrolle',
+  kann_tickets_nutzen: 'rk-tickets',
   portal_login_nicht_vorgesehen: 'rk-kein-login'
 };
 
@@ -181,7 +191,7 @@ function statusAktualisieren() {
 // damit abgeglichen werden kann.
 function sichtbarkeitAktualisieren() {
   const ausgeblendet = entwurfRechte.portal_login_nicht_vorgesehen;
-  ['card-finanzen', 'card-qualitaetskontrolle', 'card-liegenschaften'].forEach(id => {
+  ['card-finanzen', 'card-qualitaetskontrolle', 'card-tickets', 'card-liegenschaften'].forEach(id => {
     document.getElementById(id).style.display = ausgeblendet ? 'none' : '';
   });
 }
@@ -218,6 +228,7 @@ async function ladeRechte() {
     sieht_rechnungsstatus: !!(rechte && rechte.sieht_rechnungsstatus),
     sieht_qualitaetsbericht: !!(rechte && rechte.sieht_qualitaetsbericht),
     kann_qualitaetskontrolle: !!(rechte && rechte.kann_qualitaetskontrolle),
+    kann_tickets_nutzen: rechte ? !!rechte.kann_tickets_nutzen : true,
     liegenschaften_eingeschraenkt: !!(rechte && rechte.liegenschaften_eingeschraenkt),
     portal_login_nicht_vorgesehen: !!(rechte && rechte.portal_login_nicht_vorgesehen)
   };

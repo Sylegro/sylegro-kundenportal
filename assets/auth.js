@@ -38,11 +38,22 @@ async function sylegroRequireLogin() {
     .select('service')
     .eq('customer_id', profile.customer_id);
 
+  // Darf dieser Kontakt das Ticketsystem nutzen? Serverseitig per
+  // kontakt_tickets_erlaubt() geprueft (siehe migration-tickets-rechte.sql).
+  // Bei einem Fehler oder bevor diese Migration gelaufen ist: nicht
+  // einschraenken (Standardverhalten vor Einfuehrung dieses Rechts).
+  let ticketZugriff = true;
+  try {
+    const { data: erlaubt, error } = await supabaseClient.rpc('kontakt_tickets_erlaubt');
+    if (!error && erlaubt === false) ticketZugriff = false;
+  } catch (e) { /* Funktion evtl. noch nicht vorhanden -- nicht einschraenken */ }
+
   return {
     customerId: profile.customer_id,
     firma: customer ? customer.firma : (profile.display_name || 'Kunde'),
     objekt: customer ? customer.objekt : '',
-    services: services ? services.map(s => s.service) : []
+    services: services ? services.map(s => s.service) : [],
+    tickets: ticketZugriff
   };
 }
 
@@ -129,6 +140,11 @@ function sylegroApplyNavVisibility(kunde) {
   document.querySelectorAll("[data-service]").forEach(el => {
     const needed = el.getAttribute("data-service");
     if (!kunde.services.includes(needed)) {
+      el.style.display = "none";
+    }
+  });
+  document.querySelectorAll("[data-benoetigt-ticket-zugriff]").forEach(el => {
+    if (!kunde.tickets) {
       el.style.display = "none";
     }
   });
