@@ -60,6 +60,16 @@
     </div>
 
     <div class="card">
+      <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
+        <input type="checkbox" id="rk-kein-login" style="margin-top:3px;">
+        <span>
+          <strong>Für diesen Kontakt ist kein eigenes Portal-Login vorgesehen</strong><br>
+          <span class="hint">Z. B. ein Sammel-Postfach wie "Kreditoren". Blendet die Rechte-Bereiche unten aus, solange der Haken gesetzt ist.</span>
+        </span>
+      </label>
+    </div>
+
+    <div class="card" id="card-finanzen">
       <h2>Finanzen</h2>
       <p class="hint">Standardmässig für niemanden sichtbar – nur ganz bestimmte Personen sollen Preise sehen.</p>
       <label style="display:block; padding:6px 0;">
@@ -76,7 +86,7 @@
       </label>
     </div>
 
-    <div class="card">
+    <div class="card" id="card-qualitaetskontrolle">
       <h2>Qualitätskontrolle</h2>
       <label style="display:block; padding:6px 0;">
         <input type="checkbox" id="rk-qualitaetsbericht"> Darf den Qualitätsbericht (Verlauf/Auswertung) sehen
@@ -86,7 +96,7 @@
       </label>
     </div>
 
-    <div class="card">
+    <div class="card" id="card-liegenschaften">
       <h2>Liegenschaften</h2>
       <p class="hint">Welche Liegenschaften darf diese Person sehen? Standardmässig sind alle ausgewählt – das bedeutet, sie sieht auch neu hinzugefügte Liegenschaften automatisch. Entferne einzelne Häkchen, um auf bestimmte Liegenschaften einzuschränken.</p>
       <button type="button" class="btn small" id="liegenschaften-alle-btn" style="margin-bottom:10px;">Alle auswählen</button>
@@ -124,7 +134,8 @@ const leereRechte = () => ({
   sieht_rechnungsstatus: false,
   sieht_qualitaetsbericht: false,
   kann_qualitaetskontrolle: false,
-  liegenschaften_eingeschraenkt: false
+  liegenschaften_eingeschraenkt: false,
+  portal_login_nicht_vorgesehen: false
 });
 
 const feldZuCheckboxId = {
@@ -133,7 +144,8 @@ const feldZuCheckboxId = {
   sieht_vertraege: 'rk-vertraege',
   sieht_rechnungsstatus: 'rk-rechnungsstatus',
   sieht_qualitaetsbericht: 'rk-qualitaetsbericht',
-  kann_qualitaetskontrolle: 'rk-qualitaetskontrolle'
+  kann_qualitaetskontrolle: 'rk-qualitaetskontrolle',
+  portal_login_nicht_vorgesehen: 'rk-kein-login'
 };
 
 let gespeicherteRechte = leereRechte();
@@ -160,6 +172,16 @@ function statusAktualisieren() {
     statusEl.textContent = 'Alle Änderungen gespeichert.';
     statusEl.style.color = '';
   }
+}
+
+// Blendet die Rechte-Bereiche aus, solange "kein Portal-Login vorgesehen"
+// angehakt ist -- sie haetten sowieso keine Wirkung, da nie ein Login
+// damit abgeglichen werden kann.
+function sichtbarkeitAktualisieren() {
+  const ausgeblendet = entwurfRechte.portal_login_nicht_vorgesehen;
+  ['card-finanzen', 'card-qualitaetskontrolle', 'card-liegenschaften'].forEach(id => {
+    document.getElementById(id).style.display = ausgeblendet ? 'none' : '';
+  });
 }
 
 async function ladeKontakt() {
@@ -194,7 +216,8 @@ async function ladeRechte() {
     sieht_rechnungsstatus: !!(rechte && rechte.sieht_rechnungsstatus),
     sieht_qualitaetsbericht: !!(rechte && rechte.sieht_qualitaetsbericht),
     kann_qualitaetskontrolle: !!(rechte && rechte.kann_qualitaetskontrolle),
-    liegenschaften_eingeschraenkt: !!(rechte && rechte.liegenschaften_eingeschraenkt)
+    liegenschaften_eingeschraenkt: !!(rechte && rechte.liegenschaften_eingeschraenkt),
+    portal_login_nicht_vorgesehen: !!(rechte && rechte.portal_login_nicht_vorgesehen)
   };
   entwurfRechte = { ...gespeicherteRechte };
 }
@@ -261,6 +284,7 @@ document.getElementById('liegenschaften-alle-btn').addEventListener('click', () 
 Object.entries(feldZuCheckboxId).forEach(([feld, checkboxId]) => {
   document.getElementById(checkboxId).addEventListener('change', (e) => {
     entwurfRechte[feld] = e.target.checked;
+    sichtbarkeitAktualisieren();
     statusAktualisieren();
   });
 });
@@ -313,6 +337,7 @@ document.getElementById('abbrechen-btn').addEventListener('click', () => {
   entwurfLiegenschaftIds = [...gespeicherteLiegenschaftIds];
   rechteFormularAnzeigen();
   liegenschaftenListeRendern();
+  sichtbarkeitAktualisieren();
   statusAktualisieren();
 });
 
@@ -331,6 +356,7 @@ window.addEventListener('beforeunload', (e) => {
   await ladeLiegenschaften();
   rechteFormularAnzeigen();
   liegenschaftenListeRendern();
+  sichtbarkeitAktualisieren();
   statusAktualisieren();
 })();
 </script>

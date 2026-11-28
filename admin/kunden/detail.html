@@ -1055,7 +1055,27 @@ async function ladeKontakte() {
   const { data: kontakte } = await supabaseClient.from('contact_persons').select('*').eq('customer_id', kundeId);
   const liste = document.getElementById('kontakte-liste');
   liste.innerHTML = '';
-  (kontakte || []).forEach(k => {
+
+  const kontaktIds = (kontakte || []).map(k => k.id);
+  const { data: rechteListe } = kontaktIds.length > 0
+    ? await supabaseClient.from('kontakt_rechte').select('contact_person_id, portal_login_nicht_vorgesehen').in('contact_person_id', kontaktIds)
+    : { data: [] };
+  const keinLoginVorgesehenIds = new Set((rechteListe || []).filter(r => r.portal_login_nicht_vorgesehen).map(r => r.contact_person_id));
+
+  // kontakt_hat_login() prueft serverseitig per E-Mail-Abgleich mit auth.users
+  // (profiles selbst hat keine E-Mail-Spalte) -- pro Kontakt mit E-Mail einmal aufgerufen.
+  const loginChecks = await Promise.all((kontakte || []).map(k =>
+    k.email ? supabaseClient.rpc('kontakt_hat_login', { kontakt_email: k.email }) : Promise.resolve({ data: false })
+  ));
+
+  (kontakte || []).forEach((k, i) => {
+    let statusBadge = '';
+    if (keinLoginVorgesehenIds.has(k.id)) {
+      statusBadge = '<span style="display:inline-block; margin-top:4px; padding:2px 8px; border-radius:10px; font-size:0.78rem; background:#87898822; color:#5b5d5c;">Kein Login vorgesehen</span>';
+    } else if (loginChecks[i].data) {
+      statusBadge = '<span style="display:inline-block; margin-top:4px; padding:2px 8px; border-radius:10px; font-size:0.78rem; background:#31A97122; color:#1f7a50;">Login vorhanden</span>';
+    }
+
     const div = document.createElement('div');
     div.className = 'kontakt-card';
     div.innerHTML =
@@ -1063,6 +1083,7 @@ async function ladeKontakte() {
       '<div class="kontakt-rolle">' + (k.rolle || '—') + '</div>' +
       '<div class="kontakt-zeile">' + (k.email || '—') + '</div>' +
       '<div class="kontakt-zeile">' + (k.telefon || '—') + '</div>' +
+      (statusBadge ? '<div class="kontakt-zeile">' + statusBadge + '</div>' : '') +
       '<button class="kontakt-menu-btn">⋮</button>' +
       '<div class="kontakt-menu-dropdown hidden">' +
       '<button type="button" class="kontakt-rechte-link-btn" data-id="' + k.id + '">Rechte verwalten</button>' +
