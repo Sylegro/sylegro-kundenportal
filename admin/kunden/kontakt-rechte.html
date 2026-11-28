@@ -61,31 +61,37 @@
 
     <div class="card">
       <h2>Finanzen</h2>
-      <p class="hint">Rechnungen, Angebote und preisbezogene Vertragsdaten. Standardmässig für niemanden sichtbar – nur ganz bestimmte Personen sollen Preise sehen.</p>
+      <p class="hint">Standardmässig für niemanden sichtbar – nur ganz bestimmte Personen sollen Preise sehen.</p>
       <label style="display:block; padding:6px 0;">
-        <input type="checkbox" id="rk-finanzen"> Darf Rechnungen, Angebote und Preise sehen
+        <input type="checkbox" id="rk-rechnungen"> Darf Rechnungen sehen
+      </label>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-angebote"> Darf Angebote sehen
+      </label>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-vertraege"> Darf Verträge (inkl. Preisen) sehen
+      </label>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-rechnungsstatus"> Darf sehen, ob eine Rechnung offen oder überfällig ist
       </label>
     </div>
 
     <div class="card">
       <h2>Qualitätskontrolle</h2>
-      <p class="hint">Darf im Kundenportal selbst eine Qualitätskontrolle durchführen (ersetzt die bisherige Freigabe im Kontakte-Menü).</p>
       <label style="display:block; padding:6px 0;">
-        <input type="checkbox" id="rk-qualitaetskontrolle"> Darf Qualitätskontrollen durchführen
+        <input type="checkbox" id="rk-qualitaetsbericht"> Darf den Qualitätsbericht (Verlauf/Auswertung) sehen
+      </label>
+      <label style="display:block; padding:6px 0;">
+        <input type="checkbox" id="rk-qualitaetskontrolle"> Darf selbst eine Qualitätskontrolle durchführen
       </label>
     </div>
 
     <div class="card">
       <h2>Liegenschaften</h2>
-      <p class="hint">Standardmässig sieht ein Kontakt alle Liegenschaften des Kunden. Hier lässt sich das auf bestimmte Liegenschaften einschränken (z.B. ein Hauswart, der nur für ein Objekt zuständig ist).</p>
-      <label style="display:block; padding:6px 0;">
-        <input type="checkbox" id="rk-eingeschraenkt"> Nur bestimmte Liegenschaften sichtbar machen
-      </label>
-
-      <div id="liegenschaften-auswahl" class="versteckt" style="margin-top:10px;">
-        <div id="liegenschaften-liste"></div>
-        <p class="hint" id="liegenschaften-leer" style="display:none;">Dieser Kunde hat noch keine Liegenschaften angelegt.</p>
-      </div>
+      <p class="hint">Welche Liegenschaften darf diese Person sehen? Standardmässig sind alle ausgewählt – das bedeutet, sie sieht auch neu hinzugefügte Liegenschaften automatisch. Entferne einzelne Häkchen, um auf bestimmte Liegenschaften einzuschränken.</p>
+      <button type="button" class="btn small" id="liegenschaften-alle-btn" style="margin-bottom:10px;">Alle auswählen</button>
+      <div id="liegenschaften-liste"></div>
+      <p class="hint" id="liegenschaften-leer" style="display:none;">Dieser Kunde hat noch keine Liegenschaften angelegt.</p>
     </div>
   </main>
 </div>
@@ -97,6 +103,9 @@
 const params = new URLSearchParams(window.location.search);
 const kontaktId = params.get('id');
 const kundeId = params.get('kunde');
+
+let liegenschaftenEingeschraenkt = false;
+let alleLiegenschaftenCache = [];
 
 // Legt beim allerersten Umschalten automatisch eine kontakt_rechte-Zeile an
 // (mit sinnvollen Standardwerten fuer die restlichen Felder), danach aktualisiert
@@ -138,11 +147,14 @@ async function ladeKontakt() {
 async function ladeRechte() {
   const { data: rechte } = await supabaseClient.from('kontakt_rechte').select('*').eq('contact_person_id', kontaktId).maybeSingle();
 
-  document.getElementById('rk-finanzen').checked = !!(rechte && rechte.kann_finanzen_sehen);
+  document.getElementById('rk-rechnungen').checked = !!(rechte && rechte.sieht_rechnungen);
+  document.getElementById('rk-angebote').checked = !!(rechte && rechte.sieht_angebote);
+  document.getElementById('rk-vertraege').checked = !!(rechte && rechte.sieht_vertraege);
+  document.getElementById('rk-rechnungsstatus').checked = !!(rechte && rechte.sieht_rechnungsstatus);
+  document.getElementById('rk-qualitaetsbericht').checked = !!(rechte && rechte.sieht_qualitaetsbericht);
   document.getElementById('rk-qualitaetskontrolle').checked = !!(rechte && rechte.kann_qualitaetskontrolle);
-  document.getElementById('rk-eingeschraenkt').checked = !!(rechte && rechte.liegenschaften_eingeschraenkt);
 
-  document.getElementById('liegenschaften-auswahl').classList.toggle('versteckt', !(rechte && rechte.liegenschaften_eingeschraenkt));
+  liegenschaftenEingeschraenkt = !!(rechte && rechte.liegenschaften_eingeschraenkt);
 }
 
 async function ladeLiegenschaftenListe() {
@@ -150,18 +162,20 @@ async function ladeLiegenschaftenListe() {
     supabaseClient.from('properties').select('id, name').eq('customer_id', kundeId).order('name'),
     supabaseClient.from('kontakt_liegenschaften').select('property_id').eq('contact_person_id', kontaktId)
   ]);
+  alleLiegenschaftenCache = alleLiegenschaften || [];
   const zugewieseneIds = (zugewiesen || []).map(z => z.property_id);
 
   const liste = document.getElementById('liegenschaften-liste');
   liste.innerHTML = '';
-  document.getElementById('liegenschaften-leer').style.display = (alleLiegenschaften && alleLiegenschaften.length > 0) ? 'none' : 'block';
+  document.getElementById('liegenschaften-leer').style.display = (alleLiegenschaftenCache.length > 0) ? 'none' : 'block';
 
-  (alleLiegenschaften || []).forEach(l => {
+  alleLiegenschaftenCache.forEach(l => {
+    const istSichtbar = !liegenschaftenEingeschraenkt || zugewieseneIds.includes(l.id);
     const label = document.createElement('label');
     label.style.display = 'block';
     label.style.padding = '5px 0';
     label.innerHTML =
-      '<input type="checkbox" class="liegenschaft-checkbox" data-id="' + l.id + '"' + (zugewieseneIds.includes(l.id) ? ' checked' : '') + '> ' +
+      '<input type="checkbox" class="liegenschaft-checkbox" data-id="' + l.id + '"' + (istSichtbar ? ' checked' : '') + '> ' +
       l.name;
     liste.appendChild(label);
   });
@@ -169,7 +183,18 @@ async function ladeLiegenschaftenListe() {
   liste.querySelectorAll('.liegenschaft-checkbox').forEach(cb => {
     cb.addEventListener('change', async () => {
       cb.disabled = true;
-      if (cb.checked) {
+      if (!liegenschaftenEingeschraenkt) {
+        // Bisher unbeschränkt (sieht alle) -- jetzt wird zum ersten Mal
+        // eingeschränkt: alle Liegenschaften ausser der gerade abgewählten
+        // werden als sichtbar festgehalten.
+        const alleIds = alleLiegenschaftenCache.map(x => x.id);
+        const jetztSichtbar = alleIds.filter(id => id !== cb.dataset.id);
+        await supabaseClient.from('kontakt_rechte').upsert({ contact_person_id: kontaktId, liegenschaften_eingeschraenkt: true }, { onConflict: 'contact_person_id' });
+        if (jetztSichtbar.length > 0) {
+          await supabaseClient.from('kontakt_liegenschaften').insert(jetztSichtbar.map(id => ({ contact_person_id: kontaktId, property_id: id })));
+        }
+        liegenschaftenEingeschraenkt = true;
+      } else if (cb.checked) {
         await supabaseClient.from('kontakt_liegenschaften').insert({ contact_person_id: kontaktId, property_id: cb.dataset.id });
       } else {
         await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId).eq('property_id', cb.dataset.id);
@@ -179,20 +204,36 @@ async function ladeLiegenschaftenListe() {
   });
 }
 
-document.getElementById('rk-finanzen').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('kann_finanzen_sehen', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
+document.getElementById('liegenschaften-alle-btn').addEventListener('click', async () => {
+  await supabaseClient.from('kontakt_rechte').upsert({ contact_person_id: kontaktId, liegenschaften_eingeschraenkt: false }, { onConflict: 'contact_person_id' });
+  await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId);
+  liegenschaftenEingeschraenkt = false;
+  await ladeLiegenschaftenListe();
 });
 
+document.getElementById('rk-rechnungen').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('sieht_rechnungen', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+document.getElementById('rk-angebote').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('sieht_angebote', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+document.getElementById('rk-vertraege').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('sieht_vertraege', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+document.getElementById('rk-rechnungsstatus').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('sieht_rechnungsstatus', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
+document.getElementById('rk-qualitaetsbericht').addEventListener('change', async (e) => {
+  const ok = await rechtSpeichern('sieht_qualitaetsbericht', e.target.checked);
+  if (!ok) e.target.checked = !e.target.checked;
+});
 document.getElementById('rk-qualitaetskontrolle').addEventListener('change', async (e) => {
   const ok = await rechtSpeichern('kann_qualitaetskontrolle', e.target.checked);
   if (!ok) e.target.checked = !e.target.checked;
-});
-
-document.getElementById('rk-eingeschraenkt').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('liegenschaften_eingeschraenkt', e.target.checked);
-  if (!ok) { e.target.checked = !e.target.checked; return; }
-  document.getElementById('liegenschaften-auswahl').classList.toggle('versteckt', !e.target.checked);
 });
 
 (async function () {
