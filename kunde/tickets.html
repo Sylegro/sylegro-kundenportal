@@ -30,22 +30,46 @@
   <main class="main">
     <div class="topbar">
       <h1>Tickets</h1>
-      <a class="btn primary" href="#">+ Neues Ticket</a>
+      <button type="button" class="btn primary" id="neues-ticket-btn">+ Neues Ticket</button>
+    </div>
+
+    <div class="card versteckt" id="neues-ticket-card">
+      <h2>Neues Ticket erstellen</h2>
+      <div class="form-grid">
+        <div>
+          <label>Betreff *</label>
+          <input type="text" id="ticket-betreff" placeholder="z.B. Fensterreinigung im 2. OG wurde vergessen">
+        </div>
+        <div>
+          <label>Liegenschaft (optional)</label>
+          <select id="ticket-liegenschaft">
+            <option value="">— keine Angabe —</option>
+          </select>
+        </div>
+        <div style="grid-column: 1 / -1;">
+          <label>Beschreibung</label>
+          <textarea id="ticket-beschreibung" rows="4" placeholder="Beschreibe kurz, worum es geht…"></textarea>
+        </div>
+        <div>
+          <label>Foto (optional)</label>
+          <input type="file" id="ticket-foto" accept="image/*">
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button type="button" class="btn primary" id="ticket-absenden-btn">Ticket absenden</button>
+        <button type="button" class="btn" id="ticket-abbrechen-btn">Abbrechen</button>
+      </div>
+      <div id="ticket-status-text" class="hint" style="margin-top:10px;"></div>
     </div>
 
     <div class="card">
       <h2>Meine Anfragen</h2>
       <table>
-        <thead><tr><th>Nr.</th><th>Betreff</th><th>Erstellt am</th><th>Status</th></tr></thead>
-        <tbody>
-          <tr><td>T-102</td><td>Fensterreinigung im 2. OG wurde vergessen</td><td>15.09.2026</td><td><span class="badge warning">In Bearbeitung</span></td></tr>
-          <tr><td>T-098</td><td>Zusätzlicher Papierspender im Eingang</td><td>02.09.2026</td><td><span class="badge success">Erledigt</span></td></tr>
+        <thead><tr><th>Nr.</th><th>Betreff</th><th>Liegenschaft</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
+        <tbody id="tickets-tabelle">
+          <tr><td colspan="6" class="hint">Lade Tickets…</td></tr>
         </tbody>
       </table>
-    </div>
-
-    <div class="wip-note">
-      Geplant: Zuweisung im Hintergrund an zuständigen Mitarbeiter/Abteilung, mit Status- und Fristverfolgung (siehe internes Ticket-Handling im Mitarbeiterportal).
     </div>
   </main>
 </div>
@@ -54,10 +78,145 @@
 <script src="../assets/supabase-client.js"></script>
 <script src="../assets/auth.js"></script>
 <script>
+  let kundeGlobal = null;
+  let liegenschaftenGlobal = [];
+
+  const STATUS_LABEL = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+  const STATUS_KLASSE = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
+
+  async function ladeLiegenschaftenAuswahl() {
+    const { data } = await supabaseClient
+      .from('properties')
+      .select('id, name')
+      .eq('customer_id', kundeGlobal.customerId)
+      .order('name');
+    liegenschaftenGlobal = data || [];
+    const select = document.getElementById('ticket-liegenschaft');
+    select.innerHTML = '<option value="">— keine Angabe —</option>' +
+      liegenschaftenGlobal.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
+  }
+
+  async function ladeTickets() {
+    const body = document.getElementById('tickets-tabelle');
+    const { data: tickets, error } = await supabaseClient
+      .from('tickets')
+      .select('*, properties(name)')
+      .eq('customer_id', kundeGlobal.customerId)
+      .order('erstellt_am', { ascending: false });
+
+    if (error) {
+      body.innerHTML = '<tr><td colspan="6" class="hint">Fehler beim Laden: ' + error.message + '</td></tr>';
+      return;
+    }
+
+    if (!tickets || tickets.length === 0) {
+      body.innerHTML = '<tr><td colspan="6" class="hint">Noch keine Tickets erstellt.</td></tr>';
+      return;
+    }
+
+    body.innerHTML = '';
+    tickets.forEach(t => {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>T-' + t.nummer + '</td>' +
+        '<td>' + t.betreff + '</td>' +
+        '<td>' + (t.properties ? t.properties.name : '—') + '</td>' +
+        '<td>' + new Date(t.erstellt_am).toLocaleDateString('de-CH') + '</td>' +
+        '<td><span class="badge ' + (STATUS_KLASSE[t.status] || 'neutral') + '">' + (STATUS_LABEL[t.status] || t.status) + '</span></td>' +
+        '<td><button type="button" class="btn small ticket-details-btn">Details</button></td>';
+      body.appendChild(tr);
+
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'hidden';
+      detailTr.innerHTML = '<td colspan="6"><div style="padding:8px 0;"><strong>Beschreibung:</strong><br>' +
+        (t.beschreibung ? t.beschreibung.replace(/</g, '&lt;') : '—') +
+        (t.foto_pfad ? '<br><button type="button" class="btn small ticket-foto-btn" data-pfad="' + t.foto_pfad + '" style="margin-top:8px;">Foto ansehen</button>' : '') +
+        '</div></td>';
+      body.appendChild(detailTr);
+
+      tr.querySelector('.ticket-details-btn').addEventListener('click', () => {
+        detailTr.classList.toggle('hidden');
+      });
+    });
+
+    body.querySelectorAll('.ticket-foto-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const { data } = await supabaseClient.storage.from('ticket-fotos').createSignedUrl(btn.dataset.pfad, 300);
+        if (data) window.open(data.signedUrl, '_blank');
+      });
+    });
+  }
+
+  document.getElementById('neues-ticket-btn').addEventListener('click', () => {
+    document.getElementById('neues-ticket-card').classList.remove('versteckt');
+    document.getElementById('neues-ticket-btn').style.display = 'none';
+  });
+
+  document.getElementById('ticket-abbrechen-btn').addEventListener('click', () => {
+    document.getElementById('neues-ticket-card').classList.add('versteckt');
+    document.getElementById('neues-ticket-btn').style.display = '';
+    document.getElementById('ticket-betreff').value = '';
+    document.getElementById('ticket-liegenschaft').value = '';
+    document.getElementById('ticket-beschreibung').value = '';
+    document.getElementById('ticket-foto').value = '';
+    document.getElementById('ticket-status-text').textContent = '';
+  });
+
+  document.getElementById('ticket-absenden-btn').addEventListener('click', async () => {
+    const betreff = document.getElementById('ticket-betreff').value.trim();
+    const statusText = document.getElementById('ticket-status-text');
+    if (!betreff) {
+      statusText.textContent = 'Bitte einen Betreff angeben.';
+      return;
+    }
+
+    const absendenBtn = document.getElementById('ticket-absenden-btn');
+    absendenBtn.disabled = true;
+    statusText.textContent = 'Wird gesendet…';
+
+    try {
+      const propertyId = document.getElementById('ticket-liegenschaft').value || null;
+      const beschreibung = document.getElementById('ticket-beschreibung').value.trim() || null;
+      const datei = document.getElementById('ticket-foto').files[0];
+      let fotoPfad = null;
+
+      if (datei) {
+        fotoPfad = kundeGlobal.customerId + '/' + Date.now() + '-' + datei.name;
+        const { error: fehlerFoto } = await supabaseClient.storage.from('ticket-fotos').upload(fotoPfad, datei);
+        if (fehlerFoto) throw new Error('Foto konnte nicht hochgeladen werden: ' + fehlerFoto.message);
+      }
+
+      const { error: fehlerEinfuegen } = await supabaseClient.from('tickets').insert({
+        customer_id: kundeGlobal.customerId,
+        property_id: propertyId,
+        betreff,
+        beschreibung,
+        foto_pfad: fotoPfad
+      });
+      if (fehlerEinfuegen) throw new Error(fehlerEinfuegen.message);
+
+      document.getElementById('neues-ticket-card').classList.add('versteckt');
+      document.getElementById('neues-ticket-btn').style.display = '';
+      document.getElementById('ticket-betreff').value = '';
+      document.getElementById('ticket-liegenschaft').value = '';
+      document.getElementById('ticket-beschreibung').value = '';
+      document.getElementById('ticket-foto').value = '';
+      statusText.textContent = '';
+      await ladeTickets();
+    } catch (e) {
+      statusText.textContent = 'Fehler: ' + e.message;
+    } finally {
+      absendenBtn.disabled = false;
+    }
+  });
+
   (async function () {
     const kunde = await sylegroRequireLogin();
     if (!kunde) return;
+    kundeGlobal = kunde;
     sylegroApplyNavVisibility(kunde);
+    await ladeLiegenschaftenAuswahl();
+    await ladeTickets();
   })();
 </script>
 </body>

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin – Tickets | Sylegro Portal</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">Sylegro <small>Admin</small></div>
+    <nav>
+      <a href="kunden/uebersicht.html" class="top-cat">Kunden</a>
+
+      <a href="mitarbeiter/uebersicht.html" class="top-cat">Mitarbeiter</a>
+
+      <a href="betrieb/uebersicht.html" class="top-cat">Betrieb</a>
+
+      <a href="tickets.html" class="top-cat">Tickets</a>
+      <a href="tickets.html" class="sub-item active">Alle Tickets</a>
+    </nav>
+    <div style="margin-top:auto; padding-top:20px;">
+      <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <h1>Tickets</h1>
+    </div>
+
+    <div class="card">
+      <h2>Filter</h2>
+      <div class="form-grid">
+        <div>
+          <label>Status</label>
+          <select id="ticket-status-filter">
+            <option value="">Alle</option>
+            <option value="offen">Offen</option>
+            <option value="in_bearbeitung">In Bearbeitung</option>
+            <option value="erledigt">Erledigt</option>
+          </select>
+        </div>
+        <div>
+          <label>Kunde</label>
+          <input type="text" id="ticket-kunde-suche" placeholder="Nach Firma suchen…">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Alle Tickets</h2>
+      <table>
+        <thead>
+          <tr><th>Nr.</th><th>Kunde</th><th>Betreff</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody id="tickets-body">
+          <tr><td colspan="8" class="hint">Lade Tickets…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/supabase-client.js"></script>
+<script src="../assets/auth.js"></script>
+<script>
+  let ticketsDaten = [];
+  let adminNameMap = {};
+
+  const STATUS_LABEL = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+  const STATUS_KLASSE = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
+
+  async function ladeTickets() {
+    const body = document.getElementById('tickets-body');
+    const { data: tickets, error } = await supabaseClient
+      .from('tickets')
+      .select('*, customers(firma), properties(name)')
+      .order('erstellt_am', { ascending: false });
+
+    if (error) {
+      body.innerHTML = '<tr><td colspan="8" class="hint">Fehler beim Laden: ' + error.message + '</td></tr>';
+      return;
+    }
+
+    ticketsDaten = tickets || [];
+
+    const { data: admins } = await supabaseClient.from('profiles').select('id, display_name').eq('role', 'admin');
+    adminNameMap = {};
+    (admins || []).forEach(a => { adminNameMap[a.id] = a.display_name || 'Unbenannt'; });
+
+    renderTickets();
+  }
+
+  function renderTickets() {
+    const statusFilter = document.getElementById('ticket-status-filter').value;
+    const kundeFilter = document.getElementById('ticket-kunde-suche').value.trim().toLowerCase();
+    const body = document.getElementById('tickets-body');
+    body.innerHTML = '';
+
+    const gefiltert = ticketsDaten.filter(t => {
+      if (statusFilter && t.status !== statusFilter) return false;
+      if (kundeFilter && !(t.customers && t.customers.firma.toLowerCase().includes(kundeFilter))) return false;
+      return true;
+    });
+
+    if (gefiltert.length === 0) {
+      body.innerHTML = '<tr><td colspan="8" class="hint">Keine Tickets gefunden.</td></tr>';
+      return;
+    }
+
+    gefiltert.forEach(t => {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>T-' + t.nummer + '</td>' +
+        '<td><a href="kunden/detail.html?id=' + t.customer_id + '">' + (t.customers ? t.customers.firma : '—') + '</a></td>' +
+        '<td>' + t.betreff + '</td>' +
+        '<td>' + (t.properties ? t.properties.name : '—') + '</td>' +
+        '<td>' + (adminNameMap[t.zustaendig_mitarbeiter_id] || '—') + '</td>' +
+        '<td>' + new Date(t.erstellt_am).toLocaleDateString('de-CH') + '</td>' +
+        '<td><select data-id="' + t.id + '" class="ticket-status-select">' +
+          ['offen', 'in_bearbeitung', 'erledigt'].map(s => '<option value="' + s + '"' + (s === t.status ? ' selected' : '') + '>' + STATUS_LABEL[s] + '</option>').join('') +
+        '</select></td>' +
+        '<td><button type="button" class="btn small ticket-details-btn">Details</button></td>';
+      body.appendChild(tr);
+
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'hidden';
+      detailTr.innerHTML = '<td colspan="8"><div style="padding:8px 0;"><strong>Beschreibung:</strong><br>' +
+        (t.beschreibung ? t.beschreibung.replace(/</g, '&lt;') : '—') +
+        (t.foto_pfad ? '<br><button type="button" class="btn small ticket-foto-btn" data-pfad="' + t.foto_pfad + '" style="margin-top:8px;">Foto ansehen</button>' : '') +
+        '</div></td>';
+      body.appendChild(detailTr);
+
+      tr.querySelector('.ticket-details-btn').addEventListener('click', () => {
+        detailTr.classList.toggle('hidden');
+      });
+    });
+
+    body.querySelectorAll('.ticket-status-select').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const { error } = await supabaseClient.from('tickets').update({ status: sel.value }).eq('id', sel.dataset.id);
+        if (error) { alert('Fehler beim Speichern: ' + error.message); return; }
+        const t = ticketsDaten.find(x => x.id === sel.dataset.id);
+        if (t) t.status = sel.value;
+      });
+    });
+
+    body.querySelectorAll('.ticket-foto-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const { data } = await supabaseClient.storage.from('ticket-fotos').createSignedUrl(btn.dataset.pfad, 300);
+        if (data) window.open(data.signedUrl, '_blank');
+      });
+    });
+  }
+
+  document.getElementById('ticket-status-filter').addEventListener('change', renderTickets);
+  document.getElementById('ticket-kunde-suche').addEventListener('input', renderTickets);
+
+  (async function () {
+    const admin = await sylegroRequireAdmin();
+    if (!admin) return;
+    sylegroApplyAdminNavVisibility(admin);
+    await ladeTickets();
+  })();
+</script>
+</body>
+</html>

@@ -19,6 +19,8 @@
       <a href="../mitarbeiter/uebersicht.html" class="top-cat">Mitarbeiter</a>
 
       <a href="../betrieb/uebersicht.html" class="top-cat">Betrieb</a>
+
+      <a href="../tickets.html" class="top-cat">Tickets</a>
     </nav>
     <div style="margin-top:auto; padding-top:20px;">
       <a href="#" onclick="sylegroLogout(); return false;" style="font-size:0.8rem; opacity:0.85;">Abmelden</a>
@@ -219,6 +221,7 @@
         <button class="tab-btn" data-tab="schluessel">Schlüsselverzeichnis</button>
         <button class="tab-btn" data-tab="login">Portal-Login</button>
         <button class="tab-btn" data-tab="dokumente">Dokumente</button>
+        <button class="tab-btn" data-tab="tickets">Tickets</button>
       </div>
 
       <div class="tab-panel" data-tab="angebote">
@@ -352,6 +355,14 @@
           <thead><tr><th>Titel</th><th>Kategorie</th><th>Liegenschaft</th><th>Hochgeladen am</th><th></th></tr></thead>
           <tbody id="dokumente-tabelle"></tbody>
         </table>
+      </div>
+
+      <div class="tab-panel hidden" data-tab="tickets">
+        <table>
+          <thead><tr><th>Nr.</th><th>Betreff</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th></tr></thead>
+          <tbody id="tickets-tabelle"></tbody>
+        </table>
+        <p class="hint" id="tickets-leer" style="display:none;">Noch keine Tickets für diesen Kunden.</p>
       </div>
     </div>
   </main>
@@ -1355,6 +1366,50 @@ document.getElementById('dok-hochladen-btn').addEventListener('click', async () 
   ladeDokumente();
 });
 
+async function ladeTickets() {
+  const body = document.getElementById('tickets-tabelle');
+  const { data: tickets, error } = await supabaseClient
+    .from('tickets')
+    .select('*, properties(name)')
+    .eq('customer_id', kundeId)
+    .order('erstellt_am', { ascending: false });
+
+  if (error) {
+    body.innerHTML = '<tr><td colspan="6" class="hint">Fehler beim Laden: ' + error.message + '</td></tr>';
+    return;
+  }
+
+  document.getElementById('tickets-leer').style.display = (tickets && tickets.length > 0) ? 'none' : '';
+  body.innerHTML = '';
+
+  const { data: admins } = await supabaseClient.from('profiles').select('id, display_name').eq('role', 'admin');
+  const adminName = {};
+  (admins || []).forEach(a => { adminName[a.id] = a.display_name || 'Unbenannt'; });
+
+  const statusLabel = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+
+  (tickets || []).forEach(t => {
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td>T-' + t.nummer + '</td>' +
+      '<td>' + t.betreff + '</td>' +
+      '<td>' + (t.properties ? t.properties.name : '—') + '</td>' +
+      '<td>' + (adminName[t.zustaendig_mitarbeiter_id] || '—') + '</td>' +
+      '<td>' + new Date(t.erstellt_am).toLocaleDateString('de-CH') + '</td>' +
+      '<td><select data-id="' + t.id + '" class="ticket-status-select">' +
+        ['offen', 'in_bearbeitung', 'erledigt'].map(s => '<option value="' + s + '"' + (s === t.status ? ' selected' : '') + '>' + statusLabel[s] + '</option>').join('') +
+      '</select></td>';
+    body.appendChild(tr);
+  });
+
+  body.querySelectorAll('.ticket-status-select').forEach(sel => {
+    sel.addEventListener('change', async () => {
+      const { error: fehlerStatus } = await supabaseClient.from('tickets').update({ status: sel.value }).eq('id', sel.dataset.id);
+      if (fehlerStatus) alert('Fehler beim Speichern: ' + fehlerStatus.message);
+    });
+  });
+}
+
 (async function () {
   const admin = await sylegroRequireAdmin();
   if (!admin) return;
@@ -1372,6 +1427,7 @@ document.getElementById('dok-hochladen-btn').addEventListener('click', async () 
   await ladeSchluessel();
   await ladeLogins();
   await ladeDokumente();
+  await ladeTickets();
   await ladeQualitaetsbericht();
 })();
 </script>
