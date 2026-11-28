@@ -93,6 +93,14 @@
       <div id="liegenschaften-liste"></div>
       <p class="hint" id="liegenschaften-leer" style="display:none;">Dieser Kunde hat noch keine Liegenschaften angelegt.</p>
     </div>
+
+    <div class="card" id="aktionsleiste" style="position: sticky; bottom: 12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <span class="hint" id="status-text" style="margin:0;">Alle Änderungen gespeichert.</span>
+      <div style="display:flex; gap:10px;">
+        <button type="button" id="abbrechen-btn" style="padding:9px 18px; border-radius:8px; border:1px solid #878988; background:#fff; color:#333; cursor:pointer;">Abbrechen</button>
+        <button type="button" class="btn" id="speichern-btn" style="padding:9px 18px;">Speichern</button>
+      </div>
+    </div>
   </main>
 </div>
 
@@ -104,21 +112,54 @@ const params = new URLSearchParams(window.location.search);
 const kontaktId = params.get('id');
 const kundeId = params.get('kunde');
 
-let liegenschaftenEingeschraenkt = false;
-let alleLiegenschaftenCache = [];
+// Alle Rechte werden erst beim Klick auf "Speichern" tatsaechlich in die
+// Datenbank geschrieben. Bis dahin lebt der aktuelle Stand nur hier im
+// Browser (entwurfRechte / entwurfLiegenschaftIds). "Abbrechen" wirft den
+// Entwurf weg und stellt den zuletzt gespeicherten Stand wieder her.
 
-// Legt beim allerersten Umschalten automatisch eine kontakt_rechte-Zeile an
-// (mit sinnvollen Standardwerten fuer die restlichen Felder), danach aktualisiert
-// jeder weitere Schalter nur noch sein eigenes Feld.
-async function rechtSpeichern(feld, wert) {
-  const payload = { contact_person_id: kontaktId };
-  payload[feld] = wert;
-  const { error } = await supabaseClient.from('kontakt_rechte').upsert(payload, { onConflict: 'contact_person_id' });
-  if (error) {
-    alert('Konnte nicht gespeichert werden: ' + error.message);
-    return false;
+const leereRechte = () => ({
+  sieht_rechnungen: false,
+  sieht_angebote: false,
+  sieht_vertraege: false,
+  sieht_rechnungsstatus: false,
+  sieht_qualitaetsbericht: false,
+  kann_qualitaetskontrolle: false,
+  liegenschaften_eingeschraenkt: false
+});
+
+const feldZuCheckboxId = {
+  sieht_rechnungen: 'rk-rechnungen',
+  sieht_angebote: 'rk-angebote',
+  sieht_vertraege: 'rk-vertraege',
+  sieht_rechnungsstatus: 'rk-rechnungsstatus',
+  sieht_qualitaetsbericht: 'rk-qualitaetsbericht',
+  kann_qualitaetskontrolle: 'rk-qualitaetskontrolle'
+};
+
+let gespeicherteRechte = leereRechte();
+let entwurfRechte = leereRechte();
+let alleLiegenschaftenCache = [];
+let gespeicherteLiegenschaftIds = [];
+let entwurfLiegenschaftIds = [];
+let speichernLaeuft = false;
+
+function hatUngespeicherteAenderungen() {
+  const rechteGleich = Object.keys(gespeicherteRechte).every(f => gespeicherteRechte[f] === entwurfRechte[f]);
+  const a = [...gespeicherteLiegenschaftIds].sort();
+  const b = [...entwurfLiegenschaftIds].sort();
+  const liegenschaftenGleich = a.length === b.length && a.every((v, i) => v === b[i]);
+  return !(rechteGleich && liegenschaftenGleich);
+}
+
+function statusAktualisieren() {
+  const statusEl = document.getElementById('status-text');
+  if (hatUngespeicherteAenderungen()) {
+    statusEl.textContent = 'Du hast ungespeicherte Änderungen.';
+    statusEl.style.color = '#b45309';
+  } else {
+    statusEl.textContent = 'Alle Änderungen gespeichert.';
+    statusEl.style.color = '';
   }
-  return true;
 }
 
 async function ladeKontakt() {
@@ -136,7 +177,7 @@ async function ladeKontakt() {
   if (kontakt.email) {
     // profiles selbst hat keine E-Mail-Spalte -- die steht nur in Supabases
     // eigener Login-Tabelle (auth.users), auf die der Browser nicht direkt
-    // zugreifen darf. Die Funktion kontakt_hat_login() prüft das serverseitig.
+    // zugreifen darf. Die Funktion kontakt_hat_login() prueft das serverseitig.
     const { data: hatLogin } = await supabaseClient.rpc('kontakt_hat_login', { kontakt_email: kontakt.email });
     document.getElementById('info-login-status').textContent = hatLogin ? 'Vorhanden' : 'Noch kein Login';
   } else {
@@ -146,31 +187,41 @@ async function ladeKontakt() {
 
 async function ladeRechte() {
   const { data: rechte } = await supabaseClient.from('kontakt_rechte').select('*').eq('contact_person_id', kontaktId).maybeSingle();
-
-  document.getElementById('rk-rechnungen').checked = !!(rechte && rechte.sieht_rechnungen);
-  document.getElementById('rk-angebote').checked = !!(rechte && rechte.sieht_angebote);
-  document.getElementById('rk-vertraege').checked = !!(rechte && rechte.sieht_vertraege);
-  document.getElementById('rk-rechnungsstatus').checked = !!(rechte && rechte.sieht_rechnungsstatus);
-  document.getElementById('rk-qualitaetsbericht').checked = !!(rechte && rechte.sieht_qualitaetsbericht);
-  document.getElementById('rk-qualitaetskontrolle').checked = !!(rechte && rechte.kann_qualitaetskontrolle);
-
-  liegenschaftenEingeschraenkt = !!(rechte && rechte.liegenschaften_eingeschraenkt);
+  gespeicherteRechte = {
+    sieht_rechnungen: !!(rechte && rechte.sieht_rechnungen),
+    sieht_angebote: !!(rechte && rechte.sieht_angebote),
+    sieht_vertraege: !!(rechte && rechte.sieht_vertraege),
+    sieht_rechnungsstatus: !!(rechte && rechte.sieht_rechnungsstatus),
+    sieht_qualitaetsbericht: !!(rechte && rechte.sieht_qualitaetsbericht),
+    kann_qualitaetskontrolle: !!(rechte && rechte.kann_qualitaetskontrolle),
+    liegenschaften_eingeschraenkt: !!(rechte && rechte.liegenschaften_eingeschraenkt)
+  };
+  entwurfRechte = { ...gespeicherteRechte };
 }
 
-async function ladeLiegenschaftenListe() {
+function rechteFormularAnzeigen() {
+  Object.entries(feldZuCheckboxId).forEach(([feld, checkboxId]) => {
+    document.getElementById(checkboxId).checked = entwurfRechte[feld];
+  });
+}
+
+async function ladeLiegenschaften() {
   const [{ data: alleLiegenschaften }, { data: zugewiesen }] = await Promise.all([
     supabaseClient.from('properties').select('id, name').eq('customer_id', kundeId).order('name'),
     supabaseClient.from('kontakt_liegenschaften').select('property_id').eq('contact_person_id', kontaktId)
   ]);
   alleLiegenschaftenCache = alleLiegenschaften || [];
-  const zugewieseneIds = (zugewiesen || []).map(z => z.property_id);
+  gespeicherteLiegenschaftIds = (zugewiesen || []).map(z => z.property_id);
+  entwurfLiegenschaftIds = [...gespeicherteLiegenschaftIds];
+}
 
+function liegenschaftenListeRendern() {
   const liste = document.getElementById('liegenschaften-liste');
   liste.innerHTML = '';
   document.getElementById('liegenschaften-leer').style.display = (alleLiegenschaftenCache.length > 0) ? 'none' : 'block';
 
   alleLiegenschaftenCache.forEach(l => {
-    const istSichtbar = !liegenschaftenEingeschraenkt || zugewieseneIds.includes(l.id);
+    const istSichtbar = !entwurfRechte.liegenschaften_eingeschraenkt || entwurfLiegenschaftIds.includes(l.id);
     const label = document.createElement('label');
     label.style.display = 'block';
     label.style.padding = '5px 0';
@@ -181,59 +232,95 @@ async function ladeLiegenschaftenListe() {
   });
 
   liste.querySelectorAll('.liegenschaft-checkbox').forEach(cb => {
-    cb.addEventListener('change', async () => {
-      cb.disabled = true;
-      if (!liegenschaftenEingeschraenkt) {
-        // Bisher unbeschränkt (sieht alle) -- jetzt wird zum ersten Mal
-        // eingeschränkt: alle Liegenschaften ausser der gerade abgewählten
-        // werden als sichtbar festgehalten.
+    cb.addEventListener('change', () => {
+      if (!entwurfRechte.liegenschaften_eingeschraenkt) {
+        // Bisher unbeschraenkt (sieht alle) -- jetzt wird zum ersten Mal
+        // eingeschraenkt: alle Liegenschaften ausser der gerade abgewaehlten
+        // werden als sichtbar vorgemerkt. Noch nichts wird gespeichert.
         const alleIds = alleLiegenschaftenCache.map(x => x.id);
-        const jetztSichtbar = alleIds.filter(id => id !== cb.dataset.id);
-        await supabaseClient.from('kontakt_rechte').upsert({ contact_person_id: kontaktId, liegenschaften_eingeschraenkt: true }, { onConflict: 'contact_person_id' });
-        if (jetztSichtbar.length > 0) {
-          await supabaseClient.from('kontakt_liegenschaften').insert(jetztSichtbar.map(id => ({ contact_person_id: kontaktId, property_id: id })));
-        }
-        liegenschaftenEingeschraenkt = true;
+        entwurfLiegenschaftIds = alleIds.filter(id => id !== cb.dataset.id);
+        entwurfRechte.liegenschaften_eingeschraenkt = true;
       } else if (cb.checked) {
-        await supabaseClient.from('kontakt_liegenschaften').insert({ contact_person_id: kontaktId, property_id: cb.dataset.id });
+        if (!entwurfLiegenschaftIds.includes(cb.dataset.id)) entwurfLiegenschaftIds.push(cb.dataset.id);
       } else {
-        await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId).eq('property_id', cb.dataset.id);
+        entwurfLiegenschaftIds = entwurfLiegenschaftIds.filter(id => id !== cb.dataset.id);
       }
-      cb.disabled = false;
+      liegenschaftenListeRendern();
+      statusAktualisieren();
     });
   });
 }
 
-document.getElementById('liegenschaften-alle-btn').addEventListener('click', async () => {
-  await supabaseClient.from('kontakt_rechte').upsert({ contact_person_id: kontaktId, liegenschaften_eingeschraenkt: false }, { onConflict: 'contact_person_id' });
-  await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId);
-  liegenschaftenEingeschraenkt = false;
-  await ladeLiegenschaftenListe();
+document.getElementById('liegenschaften-alle-btn').addEventListener('click', () => {
+  entwurfRechte.liegenschaften_eingeschraenkt = false;
+  entwurfLiegenschaftIds = [];
+  liegenschaftenListeRendern();
+  statusAktualisieren();
 });
 
-document.getElementById('rk-rechnungen').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('sieht_rechnungen', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
+Object.entries(feldZuCheckboxId).forEach(([feld, checkboxId]) => {
+  document.getElementById(checkboxId).addEventListener('change', (e) => {
+    entwurfRechte[feld] = e.target.checked;
+    statusAktualisieren();
+  });
 });
-document.getElementById('rk-angebote').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('sieht_angebote', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
+
+document.getElementById('speichern-btn').addEventListener('click', async () => {
+  if (speichernLaeuft) return;
+  speichernLaeuft = true;
+  const speichernBtn = document.getElementById('speichern-btn');
+  speichernBtn.disabled = true;
+  speichernBtn.textContent = 'Speichert…';
+
+  const payload = { contact_person_id: kontaktId, ...entwurfRechte };
+  const { error: rechteFehler } = await supabaseClient.from('kontakt_rechte').upsert(payload, { onConflict: 'contact_person_id' });
+
+  if (rechteFehler) {
+    alert('Konnte nicht gespeichert werden: ' + rechteFehler.message);
+    speichernBtn.disabled = false;
+    speichernBtn.textContent = 'Speichern';
+    speichernLaeuft = false;
+    return;
+  }
+
+  // Liegenschaften-Zuordnung beim Speichern komplett neu setzen: zuerst alle
+  // bestehenden Zeilen loeschen, danach -- falls eingeschraenkt -- die aktuell
+  // ausgewaehlten wieder einfuegen. Einfacher und robuster als einzeln
+  // nachzuvollziehen, was sich seit dem letzten Speichern geaendert hat.
+  const { error: loeschFehler } = await supabaseClient.from('kontakt_liegenschaften').delete().eq('contact_person_id', kontaktId);
+  if (loeschFehler) {
+    alert('Rechte wurden gespeichert, aber die Liegenschaften-Auswahl konnte nicht aktualisiert werden: ' + loeschFehler.message);
+  } else if (entwurfRechte.liegenschaften_eingeschraenkt && entwurfLiegenschaftIds.length > 0) {
+    const { error: einfuegeFehler } = await supabaseClient.from('kontakt_liegenschaften').insert(
+      entwurfLiegenschaftIds.map(id => ({ contact_person_id: kontaktId, property_id: id }))
+    );
+    if (einfuegeFehler) {
+      alert('Rechte wurden gespeichert, aber die Liegenschaften-Auswahl konnte nicht aktualisiert werden: ' + einfuegeFehler.message);
+    }
+  }
+
+  gespeicherteRechte = { ...entwurfRechte };
+  gespeicherteLiegenschaftIds = [...entwurfLiegenschaftIds];
+
+  speichernBtn.disabled = false;
+  speichernBtn.textContent = 'Speichern';
+  speichernLaeuft = false;
+  statusAktualisieren();
 });
-document.getElementById('rk-vertraege').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('sieht_vertraege', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
+
+document.getElementById('abbrechen-btn').addEventListener('click', () => {
+  entwurfRechte = { ...gespeicherteRechte };
+  entwurfLiegenschaftIds = [...gespeicherteLiegenschaftIds];
+  rechteFormularAnzeigen();
+  liegenschaftenListeRendern();
+  statusAktualisieren();
 });
-document.getElementById('rk-rechnungsstatus').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('sieht_rechnungsstatus', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
-});
-document.getElementById('rk-qualitaetsbericht').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('sieht_qualitaetsbericht', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
-});
-document.getElementById('rk-qualitaetskontrolle').addEventListener('change', async (e) => {
-  const ok = await rechtSpeichern('kann_qualitaetskontrolle', e.target.checked);
-  if (!ok) e.target.checked = !e.target.checked;
+
+window.addEventListener('beforeunload', (e) => {
+  if (hatUngespeicherteAenderungen()) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
 });
 
 (async function () {
@@ -241,7 +328,10 @@ document.getElementById('rk-qualitaetskontrolle').addEventListener('change', asy
   if (!admin) return;
   await ladeKontakt();
   await ladeRechte();
-  await ladeLiegenschaftenListe();
+  await ladeLiegenschaften();
+  rechteFormularAnzeigen();
+  liegenschaftenListeRendern();
+  statusAktualisieren();
 })();
 </script>
 </body>
