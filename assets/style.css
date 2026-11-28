@@ -677,3 +677,16 @@ tr:last-child td { border-bottom: none; }
   text-align: center;
   vertical-align: middle;
 }
+
+/* Kleiner roter Punkt pro Ticket-Zeile in den Listenansichten -- zeigt an,
+   dass fuer dieses Ticket (aus Sicht Kunde bzw. Sylegro) noch ungesehene
+   Aktivitaet vorliegt (neu erstellt, Kommentar, Anhang, Statusaenderung). */
+.ticket-punkt {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e5484d;
+  margin-right: 7px;
+  vertical-align: middle;
+}

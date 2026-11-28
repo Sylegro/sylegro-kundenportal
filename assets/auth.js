@@ -182,20 +182,30 @@ function sylegroApplyAdminNavVisibility(admin) {
 // passiert ist. "Gesehen" wird pro Ticket und pro Seite (Kunde/Sylegro)
 // gespeichert, nicht pro einzelner Person -- sobald irgendein Mitarbeiter
 // das Ticket angesehen hat, gilt es fuer die Sylegro-Seite als gesehen.
-async function sylegroTicketBenachrichtigungen(istAdmin) {
+async function sylegroUngeseheneTicketIds(istAdmin) {
   try {
     const spalte = istAdmin ? 'zuletzt_gesehen_sylegro_am' : 'zuletzt_gesehen_kunde_am';
     const { data, error } = await supabaseClient
       .from('tickets')
       .select(`id, zuletzt_aktivitaet_am, ${spalte}`);
-    if (error || !data) return 0;
-    return data.filter(t => {
-      const gesehen = t[spalte];
-      return !gesehen || new Date(t.zuletzt_aktivitaet_am) > new Date(gesehen);
-    }).length;
+    if (error || !data) return new Set();
+    return new Set(
+      data.filter(t => {
+        const gesehen = t[spalte];
+        return !gesehen || new Date(t.zuletzt_aktivitaet_am) > new Date(gesehen);
+      }).map(t => t.id)
+    );
   } catch (e) {
-    return 0;
+    return new Set();
   }
+}
+
+// Praktisch fuer die Listenansichten: liefert die Menge der Ticket-IDs,
+// die fuer diese Seite (Kunde/Sylegro) noch als ungelesen gelten -- damit
+// kann pro Zeile ein roter Punkt angezeigt werden.
+async function sylegroTicketBenachrichtigungen(istAdmin) {
+  const ids = await sylegroUngeseheneTicketIds(istAdmin);
+  return ids.size;
 }
 
 // Zeigt den roten Benachrichtigungs-Punkt neben "Tickets" in der Seitenleiste

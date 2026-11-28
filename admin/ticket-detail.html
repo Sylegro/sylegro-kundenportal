@@ -175,8 +175,9 @@
   }
 
   function darfSchliessen() {
-    if (!ticketGlobal || !adminGlobal) return false;
-    return adminGlobal.istVollzugriff || adminGlobal.id === ticketGlobal.zustaendig_mitarbeiter_id;
+    // Entscheidung Eldin (29.11.): Jeder Admin/Kundenbetreuer darf ein
+    // Ticket schliessen, nicht mehr nur Vollzugriff oder der Zustaendige.
+    return true;
   }
 
   function statusAuswahlAufbauen() {
@@ -243,6 +244,10 @@
     }
     statusText.textContent = 'Gespeichert.';
     setTimeout(() => { statusText.textContent = ''; }, 2500);
+    // Eigene Aenderung soll nicht die eigene Benachrichtigung ausloesen:
+    // "gesehen" jetzt erneut setzen, nachdem die Aktivitaet aktualisiert wurde.
+    await sylegroTicketAlsGesehenMarkieren(ticketId);
+    sylegroTicketBadgeAnzeigen(true);
     return true;
   }
 
@@ -381,6 +386,8 @@
       document.getElementById('kommentar-text').value = '';
       statusText.textContent = '';
       await ladeKommentare();
+      await sylegroTicketAlsGesehenMarkieren(ticketId);
+      sylegroTicketBadgeAnzeigen(true);
     }
     btn.disabled = false;
   });
@@ -407,6 +414,8 @@
       document.getElementById('anhang-datei').value = '';
       statusText.textContent = '';
       await ladeAnhaenge();
+      await sylegroTicketAlsGesehenMarkieren(ticketId);
+      sylegroTicketBadgeAnzeigen(true);
     } catch (e) {
       statusText.textContent = 'Fehler: ' + e.message;
     } finally {

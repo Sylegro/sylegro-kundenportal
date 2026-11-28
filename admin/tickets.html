@@ -139,6 +139,7 @@
   let ticketsDaten = [];
   let adminNameMap = {};
   let kundenListe = [];
+  let ungeseheneTicketIds = new Set();
 
   const STATUS_LABEL = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
   const STATUS_KLASSE = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
@@ -170,6 +171,8 @@
     adminNameMap = {};
     (admins || []).forEach(a => { adminNameMap[a.id] = a.display_name || 'Unbenannt'; });
 
+    ungeseheneTicketIds = await sylegroUngeseheneTicketIds(true);
+
     renderTickets();
   }
 
@@ -196,9 +199,10 @@
 
     gefiltert.forEach(t => {
       const ueberfaellig = t.status !== 'erledigt' && t.frist && new Date(t.frist) < new Date();
+      const punkt = ungeseheneTicketIds.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
       const tr = document.createElement('tr');
       tr.innerHTML =
-        '<td>T-' + t.nummer + '</td>' +
+        '<td>' + punkt + 'T-' + t.nummer + '</td>' +
         '<td><a href="kunden/detail.html?id=' + t.customer_id + '">' + (t.customers ? t.customers.firma : '—') + '</a></td>' +
         '<td>' + t.betreff + '</td>' +
         '<td><span class="badge ' + (KATEGORIE_KLASSE[t.kategorie] || 'neutral') + '">' + (KATEGORIE_LABEL[t.kategorie] || t.kategorie) + '</span></td>' +

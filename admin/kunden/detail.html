@@ -1436,6 +1436,8 @@ async function ladeTickets() {
   const adminName = {};
   (admins || []).forEach(a => { adminName[a.id] = a.display_name || 'Unbenannt'; });
 
+  const ungeseheneTicketIds = await sylegroUngeseheneTicketIds(true);
+
   const statusLabel = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
   const statusKlasse = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
   const kategorieLabel = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
@@ -1444,9 +1446,10 @@ async function ladeTickets() {
   const dringlichkeitKlasse = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
 
   (tickets || []).forEach(t => {
+    const punkt = ungeseheneTicketIds.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
     const tr = document.createElement('tr');
     tr.innerHTML =
-      '<td>T-' + t.nummer + '</td>' +
+      '<td>' + punkt + 'T-' + t.nummer + '</td>' +
       '<td>' + t.betreff + '</td>' +
       '<td><span class="badge ' + (kategorieKlasse[t.kategorie] || 'neutral') + '">' + (kategorieLabel[t.kategorie] || t.kategorie) + '</span></td>' +
       '<td><span class="badge ' + (dringlichkeitKlasse[t.dringlichkeit] || 'neutral') + '">' + (dringlichkeitLabel[t.dringlichkeit] || t.dringlichkeit) + '</span></td>' +

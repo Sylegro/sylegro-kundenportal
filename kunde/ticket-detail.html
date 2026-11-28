@@ -63,6 +63,11 @@
           <strong>Beschreibung</strong>
           <div id="t-beschreibung" style="margin-top:4px; white-space:pre-wrap;">—</div>
         </div>
+
+        <div style="margin-top:16px;">
+          <button type="button" class="btn" id="ticket-schliessen-btn" style="display:none;">Ticket als erledigt markieren</button>
+          <span class="hint" id="ticket-schliessen-status"></span>
+        </div>
       </div>
 
       <div class="card">
@@ -182,6 +187,8 @@
       document.getElementById('t-sylegro-hinweis').classList.remove('versteckt');
     }
 
+    document.getElementById('ticket-schliessen-btn').style.display = (t.status !== 'erledigt') ? '' : 'none';
+
     await sylegroTicketAlsGesehenMarkieren(ticketId);
   }
 
@@ -275,6 +282,26 @@
     }
   }
 
+  document.getElementById('ticket-schliessen-btn').addEventListener('click', async () => {
+    const statusText = document.getElementById('ticket-schliessen-status');
+    const btn = document.getElementById('ticket-schliessen-btn');
+    btn.disabled = true;
+    statusText.textContent = 'Wird geschlossen…';
+
+    const { error } = await supabaseClient.from('tickets').update({ status: 'erledigt' }).eq('id', ticketId);
+    if (error) {
+      statusText.textContent = 'Fehler: ' + error.message;
+      btn.disabled = false;
+      return;
+    }
+
+    statusText.textContent = '';
+    await ladeTicket();
+    await ladeVerlauf();
+    sylegroTicketBadgeAnzeigen(false);
+    btn.disabled = false;
+  });
+
   document.getElementById('kommentar-senden-btn').addEventListener('click', async () => {
     const text = document.getElementById('kommentar-text').value.trim();
     const statusText = document.getElementById('kommentar-status-text');
@@ -291,6 +318,10 @@
       document.getElementById('kommentar-text').value = '';
       statusText.textContent = '';
       await ladeKommentare();
+      // Eigene Nachricht soll nicht die eigene Benachrichtigung ausloesen:
+      // "gesehen" jetzt erneut setzen, nachdem die Aktivitaet aktualisiert wurde.
+      await sylegroTicketAlsGesehenMarkieren(ticketId);
+      sylegroTicketBadgeAnzeigen(false);
     }
     btn.disabled = false;
   });
@@ -317,6 +348,8 @@
       document.getElementById('anhang-datei').value = '';
       statusText.textContent = '';
       await ladeAnhaenge();
+      await sylegroTicketAlsGesehenMarkieren(ticketId);
+      sylegroTicketBadgeAnzeigen(false);
     } catch (e) {
       statusText.textContent = 'Fehler: ' + e.message;
     } finally {

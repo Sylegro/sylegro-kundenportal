@@ -136,11 +136,14 @@
       return;
     }
 
+    const ungelesen = await sylegroUngeseheneTicketIds(false);
+
     body.innerHTML = '';
     tickets.forEach(t => {
+      const punkt = ungelesen.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
       const tr = document.createElement('tr');
       tr.innerHTML =
-        '<td>T-' + t.nummer + '</td>' +
+        '<td>' + punkt + 'T-' + t.nummer + '</td>' +
         '<td>' + t.betreff + '</td>' +
         '<td><span class="badge ' + (KATEGORIE_KLASSE[t.kategorie] || 'neutral') + '">' + (KATEGORIE_LABEL[t.kategorie] || t.kategorie) + '</span></td>' +
         '<td><span class="badge ' + (DRINGLICHKEIT_KLASSE[t.dringlichkeit] || 'neutral') + '">' + (DRINGLICHKEIT_LABEL[t.dringlichkeit] || t.dringlichkeit) + '</span></td>' +
