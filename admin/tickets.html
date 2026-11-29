@@ -116,6 +116,10 @@
           <input type="text" id="ticket-kunde-suche" placeholder="Nach Firma suchen…">
         </div>
       </div>
+      <label style="font-size:0.9rem; display:flex; align-items:center; gap:6px; margin-top:12px;">
+        <input type="checkbox" id="ticket-erledigt-ausblenden" checked>
+        Erledigte Tickets ausblenden (ausser bei Status "Erledigt" gezielt ausgewählt)
+      </label>
     </div>
 
     <div class="card">
@@ -181,11 +185,13 @@
     const kategorieFilter = document.getElementById('ticket-kategorie-filter').value;
     const dringlichkeitFilter = document.getElementById('ticket-dringlichkeit-filter').value;
     const kundeFilter = document.getElementById('ticket-kunde-suche').value.trim().toLowerCase();
+    const erledigtAusblenden = document.getElementById('ticket-erledigt-ausblenden').checked;
     const body = document.getElementById('tickets-body');
     body.innerHTML = '';
 
     const gefiltert = ticketsDaten.filter(t => {
       if (statusFilter && t.status !== statusFilter) return false;
+      if (!statusFilter && erledigtAusblenden && t.status === 'erledigt') return false;
       if (kategorieFilter && t.kategorie !== kategorieFilter) return false;
       if (dringlichkeitFilter && t.dringlichkeit !== dringlichkeitFilter) return false;
       if (kundeFilter && !(t.customers && t.customers.firma.toLowerCase().includes(kundeFilter))) return false;
@@ -219,6 +225,7 @@
   document.getElementById('ticket-kategorie-filter').addEventListener('change', renderTickets);
   document.getElementById('ticket-dringlichkeit-filter').addEventListener('change', renderTickets);
   document.getElementById('ticket-kunde-suche').addEventListener('input', renderTickets);
+  document.getElementById('ticket-erledigt-ausblenden').addEventListener('change', renderTickets);
 
   async function ladeKunden() {
     const { data } = await supabaseClient.from('customers').select('id, firma').order('firma');

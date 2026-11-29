@@ -690,3 +690,13 @@ tr:last-child td { border-bottom: none; }
   margin-right: 7px;
   vertical-align: middle;
 }
+
+/* Farbliche Hervorhebung eines ganzen Eintrags (Kommentar, Anhang,
+   Aenderungsverlauf-Zeile) in der Ticket-Detailansicht, wenn er seit dem
+   letzten Oeffnen dieser Seite neu dazugekommen ist. */
+.ticket-eintrag-neu {
+  background: #fdecec;
+  padding-left: 8px;
+  margin-left: -8px;
+  border-radius: 4px;
+}

@@ -399,6 +399,10 @@
           </div>
         </div>
 
+        <label style="font-size:0.9rem; display:flex; align-items:center; gap:6px; margin:4px 0 10px;">
+          <input type="checkbox" id="ticket-erledigt-ausblenden" checked>
+          Erledigte Tickets ausblenden
+        </label>
         <table>
           <thead><tr><th>Nr.</th><th>Betreff</th><th>Kategorie</th><th>Dringlichkeit</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
           <tbody id="tickets-tabelle"></tbody>
@@ -1416,6 +1420,17 @@ document.getElementById('dok-hochladen-btn').addEventListener('click', async () 
   ladeDokumente();
 });
 
+let ticketsDatenKundenprofil = [];
+let adminNameKundenprofil = {};
+let ungeseheneTicketIdsKundenprofil = new Set();
+
+const TICKET_STATUS_LABEL = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
+const TICKET_STATUS_KLASSE = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
+const TICKET_KATEGORIE_LABEL = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
+const TICKET_KATEGORIE_KLASSE = { zusatzleistung: 'neutral', reklamation: 'danger', stoerungsmeldung: 'warning', sonstiges: 'neutral' };
+const TICKET_DRINGLICHKEIT_LABEL = { niedrig: 'Niedrig', normal: 'Normal', hoch: 'Hoch' };
+const TICKET_DRINGLICHKEIT_KLASSE = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
+
 async function ladeTickets() {
   const body = document.getElementById('tickets-tabelle');
   const { data: tickets, error } = await supabaseClient
@@ -1429,38 +1444,49 @@ async function ladeTickets() {
     return;
   }
 
-  document.getElementById('tickets-leer').style.display = (tickets && tickets.length > 0) ? 'none' : '';
-  body.innerHTML = '';
-
   const { data: admins } = await supabaseClient.from('profiles').select('id, display_name').eq('role', 'admin');
-  const adminName = {};
-  (admins || []).forEach(a => { adminName[a.id] = a.display_name || 'Unbenannt'; });
+  adminNameKundenprofil = {};
+  (admins || []).forEach(a => { adminNameKundenprofil[a.id] = a.display_name || 'Unbenannt'; });
 
-  const ungeseheneTicketIds = await sylegroUngeseheneTicketIds(true);
+  ticketsDatenKundenprofil = tickets || [];
+  ungeseheneTicketIdsKundenprofil = await sylegroUngeseheneTicketIds(true);
+  renderTicketsKundenprofil();
+}
 
-  const statusLabel = { offen: 'Offen', in_bearbeitung: 'In Bearbeitung', erledigt: 'Erledigt' };
-  const statusKlasse = { offen: 'neutral', in_bearbeitung: 'warning', erledigt: 'success' };
-  const kategorieLabel = { zusatzleistung: 'Zusatzleistung', reklamation: 'Reklamation', stoerungsmeldung: 'Störungsmeldung', sonstiges: 'Sonstiges' };
-  const kategorieKlasse = { zusatzleistung: 'neutral', reklamation: 'danger', stoerungsmeldung: 'warning', sonstiges: 'neutral' };
-  const dringlichkeitLabel = { niedrig: 'Niedrig', normal: 'Normal', hoch: 'Hoch' };
-  const dringlichkeitKlasse = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
+function renderTicketsKundenprofil() {
+  const body = document.getElementById('tickets-tabelle');
+  const erledigtAusblenden = document.getElementById('ticket-erledigt-ausblenden').checked;
 
-  (tickets || []).forEach(t => {
-    const punkt = ungeseheneTicketIds.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
+  document.getElementById('tickets-leer').style.display = (ticketsDatenKundenprofil.length > 0) ? 'none' : '';
+
+  const gefiltert = ticketsDatenKundenprofil.filter(t => !erledigtAusblenden || t.status !== 'erledigt');
+
+  if (gefiltert.length === 0) {
+    body.innerHTML = '<tr><td colspan="9" class="hint">' +
+      (ticketsDatenKundenprofil.length === 0 ? 'Noch keine Tickets für diesen Kunden.' : 'Keine offenen Tickets. (Erledigte sind ausgeblendet.)') +
+      '</td></tr>';
+    return;
+  }
+
+  body.innerHTML = '';
+  gefiltert.forEach(t => {
+    const punkt = ungeseheneTicketIdsKundenprofil.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
     const tr = document.createElement('tr');
     tr.innerHTML =
       '<td>' + punkt + 'T-' + t.nummer + '</td>' +
       '<td>' + t.betreff + '</td>' +
-      '<td><span class="badge ' + (kategorieKlasse[t.kategorie] || 'neutral') + '">' + (kategorieLabel[t.kategorie] || t.kategorie) + '</span></td>' +
-      '<td><span class="badge ' + (dringlichkeitKlasse[t.dringlichkeit] || 'neutral') + '">' + (dringlichkeitLabel[t.dringlichkeit] || t.dringlichkeit) + '</span></td>' +
+      '<td><span class="badge ' + (TICKET_KATEGORIE_KLASSE[t.kategorie] || 'neutral') + '">' + (TICKET_KATEGORIE_LABEL[t.kategorie] || t.kategorie) + '</span></td>' +
+      '<td><span class="badge ' + (TICKET_DRINGLICHKEIT_KLASSE[t.dringlichkeit] || 'neutral') + '">' + (TICKET_DRINGLICHKEIT_LABEL[t.dringlichkeit] || t.dringlichkeit) + '</span></td>' +
       '<td>' + (t.properties ? t.properties.name : '—') + '</td>' +
-      '<td>' + (adminName[t.zustaendig_mitarbeiter_id] || '—') + '</td>' +
+      '<td>' + (adminNameKundenprofil[t.zustaendig_mitarbeiter_id] || '—') + '</td>' +
       '<td>' + new Date(t.erstellt_am).toLocaleDateString('de-CH') + '</td>' +
-      '<td><span class="badge ' + (statusKlasse[t.status] || 'neutral') + '">' + (statusLabel[t.status] || t.status) + '</span></td>' +
+      '<td><span class="badge ' + (TICKET_STATUS_KLASSE[t.status] || 'neutral') + '">' + (TICKET_STATUS_LABEL[t.status] || t.status) + '</span></td>' +
       '<td><a class="btn small" href="../ticket-detail.html?id=' + t.id + '">Details</a></td>';
     body.appendChild(tr);
   });
 }
+
+document.getElementById('ticket-erledigt-ausblenden').addEventListener('change', renderTicketsKundenprofil);
 
 document.getElementById('ticket-fab').addEventListener('click', () => {
   document.getElementById('ticket-formular').classList.toggle('versteckt');

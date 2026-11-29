@@ -226,6 +226,7 @@
       const name = await autorName(a.hochgeladen_von_kontakt_id, a.hochgeladen_von_mitarbeiter_id);
       const zeile = document.createElement('div');
       zeile.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--color-border);';
+      if (istNeuerEintrag(a.hochgeladen_am)) zeile.classList.add('ticket-eintrag-neu');
       zeile.innerHTML =
         '<div>' + neuPunkt(a.hochgeladen_am) + a.dateiname + '<div class="hint">' + name + ' · ' + formatDatum(a.hochgeladen_am) + '</div></div>' +
         '<button type="button" class="btn small anhang-ansehen-btn" data-pfad="' + a.pfad + '">Ansehen</button>';
@@ -258,6 +259,7 @@
       const name = await autorName(k.erstellt_von_kontakt_id, k.erstellt_von_mitarbeiter_id);
       const zeile = document.createElement('div');
       zeile.style.cssText = 'padding:10px 0; border-bottom:1px solid var(--color-border);';
+      if (istNeuerEintrag(k.erstellt_am)) zeile.classList.add('ticket-eintrag-neu');
       zeile.innerHTML =
         '<div class="hint">' + neuPunkt(k.erstellt_am) + name + ' · ' + formatDatum(k.erstellt_am) + '</div>' +
         '<div style="white-space:pre-wrap; margin-top:4px;">' + k.text.replace(/</g, '&lt;') + '</div>';
@@ -293,6 +295,7 @@
       }
       const zeile = document.createElement('div');
       zeile.style.cssText = 'padding:6px 0; border-bottom:1px solid var(--color-border); font-size:0.9rem;';
+      if (istNeuerEintrag(v.geaendert_am)) zeile.classList.add('ticket-eintrag-neu');
       zeile.innerHTML = neuPunkt(v.geaendert_am) + '<span class="hint">' + formatDatum(v.geaendert_am) + ' · ' + name + '</span> — ' + text;
       liste.appendChild(zeile);
     }
@@ -312,7 +315,6 @@
     }
 
     statusText.textContent = '';
-    letzterBesuchKunde = new Date().toISOString();
     await ladeTicket();
     await ladeVerlauf();
     sylegroTicketBadgeAnzeigen(false);
@@ -334,10 +336,11 @@
     } else {
       document.getElementById('kommentar-text').value = '';
       statusText.textContent = '';
-      letzterBesuchKunde = new Date().toISOString();
       await ladeKommentare();
       // Eigene Nachricht soll nicht die eigene Benachrichtigung ausloesen:
-      // "gesehen" jetzt erneut setzen, nachdem die Aktivitaet aktualisiert wurde.
+      // "gesehen" jetzt erneut setzen, nachdem die Aktivitaet aktualisiert wurde
+      // (betrifft nur das Glöckchen/die Listenansicht -- die Markierung "neu"
+      // innerhalb dieser Seite bleibt unverändert auf dem Stand beim Öffnen).
       await sylegroTicketAlsGesehenMarkieren(ticketId);
       sylegroTicketBadgeAnzeigen(false);
     }
@@ -365,7 +368,6 @@
 
       document.getElementById('anhang-datei').value = '';
       statusText.textContent = '';
-      letzterBesuchKunde = new Date().toISOString();
       await ladeAnhaenge();
       await sylegroTicketAlsGesehenMarkieren(ticketId);
       sylegroTicketBadgeAnzeigen(false);

@@ -81,7 +81,13 @@
     </div>
 
     <div class="card">
-      <h2>Meine Anfragen</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0;">Meine Anfragen</h2>
+        <label style="font-size:0.9rem; display:flex; align-items:center; gap:6px;">
+          <input type="checkbox" id="ticket-erledigt-ausblenden" checked>
+          Erledigte Tickets ausblenden
+        </label>
+      </div>
       <table>
         <thead><tr><th>Nr.</th><th>Betreff</th><th>Kategorie</th><th>Dringlichkeit</th><th>Liegenschaft</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
         <tbody id="tickets-tabelle">
@@ -118,6 +124,9 @@
       liegenschaftenGlobal.map(p => '<option value="' + p.id + '">' + p.name + '</option>').join('');
   }
 
+  let ticketsDatenKunde = [];
+  let ungeseheneTicketIdsKunde = new Set();
+
   async function ladeTickets() {
     const body = document.getElementById('tickets-tabelle');
     const { data: tickets, error } = await supabaseClient
@@ -131,16 +140,30 @@
       return;
     }
 
-    if (!tickets || tickets.length === 0) {
+    ticketsDatenKunde = tickets || [];
+    ungeseheneTicketIdsKunde = await sylegroUngeseheneTicketIds(false);
+    renderTicketsKunde();
+  }
+
+  function renderTicketsKunde() {
+    const body = document.getElementById('tickets-tabelle');
+    const erledigtAusblenden = document.getElementById('ticket-erledigt-ausblenden').checked;
+
+    if (ticketsDatenKunde.length === 0) {
       body.innerHTML = '<tr><td colspan="8" class="hint">Noch keine Tickets erstellt.</td></tr>';
       return;
     }
 
-    const ungelesen = await sylegroUngeseheneTicketIds(false);
+    const gefiltert = ticketsDatenKunde.filter(t => !erledigtAusblenden || t.status !== 'erledigt');
+
+    if (gefiltert.length === 0) {
+      body.innerHTML = '<tr><td colspan="8" class="hint">Keine offenen Tickets. (Erledigte sind ausgeblendet.)</td></tr>';
+      return;
+    }
 
     body.innerHTML = '';
-    tickets.forEach(t => {
-      const punkt = ungelesen.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
+    gefiltert.forEach(t => {
+      const punkt = ungeseheneTicketIdsKunde.has(t.id) ? '<span class="ticket-punkt" title="Neu / ungelesen"></span>' : '';
       const tr = document.createElement('tr');
       tr.innerHTML =
         '<td>' + punkt + 'T-' + t.nummer + '</td>' +
@@ -154,6 +177,8 @@
       body.appendChild(tr);
     });
   }
+
+  document.getElementById('ticket-erledigt-ausblenden').addEventListener('change', renderTicketsKunde);
 
   document.getElementById('neues-ticket-btn').addEventListener('click', () => {
     document.getElementById('neues-ticket-card').classList.remove('versteckt');
