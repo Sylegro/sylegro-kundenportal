@@ -399,15 +399,25 @@
           </div>
         </div>
 
-        <label style="font-size:0.9rem; display:flex; align-items:center; gap:6px; margin:4px 0 10px;">
-          <input type="checkbox" id="ticket-erledigt-ausblenden" checked>
-          Erledigte Tickets ausblenden
-        </label>
+        <p class="hint" style="margin:4px 0 10px;">Mit dem <strong>▾</strong>-Symbol neben einem Spaltentitel kannst du sortieren und filtern.</p>
         <table>
-          <thead><tr><th>Nr.</th><th>Betreff</th><th>Kategorie</th><th>Dringlichkeit</th><th>Liegenschaft</th><th>Zuständig</th><th>Erstellt am</th><th>Status</th><th></th></tr></thead>
+          <thead>
+            <tr>
+              <th>Nr. <button type="button" class="spalte-icon" data-feld="nummer" title="Sortieren">▾</button></th>
+              <th>Betreff <button type="button" class="spalte-icon" data-feld="betreff" title="Sortieren">▾</button></th>
+              <th>Kategorie <button type="button" class="spalte-icon" data-feld="kategorie" title="Sortieren/Filtern">▾</button></th>
+              <th>Dringlichkeit <button type="button" class="spalte-icon" data-feld="dringlichkeit" title="Sortieren/Filtern">▾</button></th>
+              <th>Liegenschaft <button type="button" class="spalte-icon" data-feld="liegenschaft" title="Sortieren/Filtern">▾</button></th>
+              <th>Zuständig <button type="button" class="spalte-icon" data-feld="zustaendig" title="Sortieren/Filtern">▾</button></th>
+              <th>Erstellt am <button type="button" class="spalte-icon" data-feld="erstellt_am" title="Sortieren">▾</button></th>
+              <th>Status <button type="button" class="spalte-icon" data-feld="status" title="Sortieren/Filtern">▾</button></th>
+              <th></th>
+            </tr>
+          </thead>
           <tbody id="tickets-tabelle"></tbody>
         </table>
         <p class="hint" id="tickets-leer" style="display:none;">Noch keine Tickets für diesen Kunden.</p>
+        <div id="spalten-popover" class="spalten-popover versteckt"></div>
       </div>
     </div>
   </main>
@@ -1431,6 +1441,49 @@ const TICKET_KATEGORIE_KLASSE = { zusatzleistung: 'neutral', reklamation: 'dange
 const TICKET_DRINGLICHKEIT_LABEL = { niedrig: 'Niedrig', normal: 'Normal', hoch: 'Hoch' };
 const TICKET_DRINGLICHKEIT_KLASSE = { niedrig: 'neutral', normal: 'neutral', hoch: 'danger' };
 
+// Spalten-Filter: Feld -> Set erlaubter Rohwerte, oder null = kein Filter
+// (alle anzeigen). Status startet bewusst eingeschraenkt (erledigt
+// ausgeblendet), alle anderen Spalten zeigen anfangs alles.
+let spaltenFilterKundenprofil = {
+  kategorie: null,
+  dringlichkeit: null,
+  liegenschaft: null,
+  zustaendig: null,
+  status: new Set(['offen', 'in_bearbeitung'])
+};
+let sortFeldKundenprofil = null;
+let sortRichtungKundenprofil = 'asc';
+
+const SPALTEN_OPTIONEN_KUNDENPROFIL = {
+  kategorie: () => Object.keys(TICKET_KATEGORIE_LABEL).map(k => ({ wert: k, label: TICKET_KATEGORIE_LABEL[k] })),
+  dringlichkeit: () => Object.keys(TICKET_DRINGLICHKEIT_LABEL).map(k => ({ wert: k, label: TICKET_DRINGLICHKEIT_LABEL[k] })),
+  liegenschaft: () => {
+    const m = new Map();
+    ticketsDatenKundenprofil.forEach(t => { m.set(t.property_id || '__keine__', t.properties ? t.properties.name : 'Keine Angabe'); });
+    return Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([wert, label]) => ({ wert, label }));
+  },
+  zustaendig: () => {
+    const ids = new Set(ticketsDatenKundenprofil.map(t => t.zustaendig_mitarbeiter_id || '__keiner__'));
+    return Array.from(ids)
+      .map(id => ({ wert: id, label: id === '__keiner__' ? 'Nicht zugewiesen' : (adminNameKundenprofil[id] || 'Unbenannt') }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  },
+  status: () => Object.keys(TICKET_STATUS_LABEL).map(k => ({ wert: k, label: TICKET_STATUS_LABEL[k] }))
+};
+
+function sortWertKundenprofil(t, feld) {
+  switch (feld) {
+    case 'nummer': return t.nummer;
+    case 'betreff': return (t.betreff || '').toLowerCase();
+    case 'kategorie': return (TICKET_KATEGORIE_LABEL[t.kategorie] || t.kategorie || '').toLowerCase();
+    case 'dringlichkeit': return { niedrig: 0, normal: 1, hoch: 2 }[t.dringlichkeit] ?? 1;
+    case 'zustaendig': return (adminNameKundenprofil[t.zustaendig_mitarbeiter_id] || '').toLowerCase();
+    case 'erstellt_am': return t.erstellt_am ? new Date(t.erstellt_am).getTime() : 0;
+    case 'status': return { offen: 0, in_bearbeitung: 1, erledigt: 2 }[t.status] ?? 0;
+    default: return '';
+  }
+}
+
 async function ladeTickets() {
   const body = document.getElementById('tickets-tabelle');
   const { data: tickets, error } = await supabaseClient
@@ -1455,16 +1508,33 @@ async function ladeTickets() {
 
 function renderTicketsKundenprofil() {
   const body = document.getElementById('tickets-tabelle');
-  const erledigtAusblenden = document.getElementById('ticket-erledigt-ausblenden').checked;
 
   document.getElementById('tickets-leer').style.display = (ticketsDatenKundenprofil.length > 0) ? 'none' : '';
 
-  const gefiltert = ticketsDatenKundenprofil.filter(t => !erledigtAusblenden || t.status !== 'erledigt');
+  let gefiltert = ticketsDatenKundenprofil.filter(t => {
+    if (spaltenFilterKundenprofil.kategorie && !spaltenFilterKundenprofil.kategorie.has(t.kategorie)) return false;
+    if (spaltenFilterKundenprofil.dringlichkeit && !spaltenFilterKundenprofil.dringlichkeit.has(t.dringlichkeit)) return false;
+    if (spaltenFilterKundenprofil.liegenschaft && !spaltenFilterKundenprofil.liegenschaft.has(t.property_id || '__keine__')) return false;
+    if (spaltenFilterKundenprofil.zustaendig && !spaltenFilterKundenprofil.zustaendig.has(t.zustaendig_mitarbeiter_id || '__keiner__')) return false;
+    if (spaltenFilterKundenprofil.status && !spaltenFilterKundenprofil.status.has(t.status)) return false;
+    return true;
+  });
+
+  if (sortFeldKundenprofil) {
+    gefiltert = gefiltert.slice().sort((a, b) => {
+      const wa = sortWertKundenprofil(a, sortFeldKundenprofil);
+      const wb = sortWertKundenprofil(b, sortFeldKundenprofil);
+      if (wa < wb) return sortRichtungKundenprofil === 'asc' ? -1 : 1;
+      if (wa > wb) return sortRichtungKundenprofil === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }
 
   if (gefiltert.length === 0) {
     body.innerHTML = '<tr><td colspan="9" class="hint">' +
-      (ticketsDatenKundenprofil.length === 0 ? 'Noch keine Tickets für diesen Kunden.' : 'Keine offenen Tickets. (Erledigte sind ausgeblendet.)') +
+      (ticketsDatenKundenprofil.length === 0 ? 'Noch keine Tickets für diesen Kunden.' : 'Keine Tickets gefunden. (Prüfe die Filter-Symbole ▾ in der Kopfzeile.)') +
       '</td></tr>';
+    spaltenIconsAktualisierenKundenprofil();
     return;
   }
 
@@ -1484,9 +1554,99 @@ function renderTicketsKundenprofil() {
       '<td><a class="btn small" href="../ticket-detail.html?id=' + t.id + '">Details</a></td>';
     body.appendChild(tr);
   });
+
+  spaltenIconsAktualisierenKundenprofil();
 }
 
-document.getElementById('ticket-erledigt-ausblenden').addEventListener('change', renderTicketsKundenprofil);
+function spaltenIconsAktualisierenKundenprofil() {
+  document.querySelectorAll('.spalte-icon').forEach(btn => {
+    const feld = btn.dataset.feld;
+    const hatFilter = spaltenFilterKundenprofil[feld] != null;
+    const istSort = sortFeldKundenprofil === feld;
+    btn.classList.toggle('aktiv', hatFilter || istSort);
+  });
+}
+
+function popoverSchliessenKundenprofil() {
+  document.getElementById('spalten-popover').classList.add('versteckt');
+}
+
+function popoverOeffnenKundenprofil(btn) {
+  const feld = btn.dataset.feld;
+  const popover = document.getElementById('spalten-popover');
+
+  let html =
+    '<button type="button" class="sp-sort-btn" data-aktion="sort-auf">▲ Aufsteigend sortieren</button>' +
+    '<button type="button" class="sp-sort-btn" data-aktion="sort-ab">▼ Absteigend sortieren</button>';
+
+  const erzeugeOptionen = SPALTEN_OPTIONEN_KUNDENPROFIL[feld];
+  const optionen = erzeugeOptionen ? erzeugeOptionen() : null;
+
+  if (optionen && optionen.length > 0) {
+    const aktuell = spaltenFilterKundenprofil[feld];
+    html += '<hr>';
+    optionen.forEach(o => {
+      const checked = !aktuell || aktuell.has(o.wert);
+      html += '<label class="sp-zeile"><input type="checkbox" data-wert="' + o.wert + '"' + (checked ? ' checked' : '') + '> ' + o.label + '</label>';
+    });
+    html += '<div class="sp-fuss">' +
+      '<button type="button" class="btn small" data-aktion="alle">Alle</button>' +
+      '<button type="button" class="btn small" data-aktion="keine">Keine</button>' +
+      '</div>';
+  }
+
+  popover.innerHTML = html;
+  popover.dataset.feld = feld;
+  popover.classList.remove('versteckt');
+
+  const rect = btn.getBoundingClientRect();
+  popover.style.top = (window.scrollY + rect.bottom + 4) + 'px';
+  popover.style.left = (window.scrollX + rect.left) + 'px';
+
+  popover.querySelectorAll('.sp-sort-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      sortFeldKundenprofil = feld;
+      sortRichtungKundenprofil = (b.dataset.aktion === 'sort-auf') ? 'asc' : 'desc';
+      renderTicketsKundenprofil();
+      popoverSchliessenKundenprofil();
+    });
+  });
+
+  if (optionen && optionen.length > 0) {
+    const checkboxen = () => Array.from(popover.querySelectorAll('input[type="checkbox"]'));
+    const uebernehmen = () => {
+      const ausgewaehlt = checkboxen().filter(c => c.checked).map(c => c.dataset.wert);
+      spaltenFilterKundenprofil[feld] = (ausgewaehlt.length === optionen.length) ? null : new Set(ausgewaehlt);
+      renderTicketsKundenprofil();
+    };
+    checkboxen().forEach(c => c.addEventListener('change', uebernehmen));
+    popover.querySelector('[data-aktion="alle"]').addEventListener('click', () => {
+      checkboxen().forEach(c => { c.checked = true; });
+      uebernehmen();
+    });
+    popover.querySelector('[data-aktion="keine"]').addEventListener('click', () => {
+      checkboxen().forEach(c => { c.checked = false; });
+      uebernehmen();
+    });
+  }
+}
+
+document.querySelectorAll('.spalte-icon').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const popover = document.getElementById('spalten-popover');
+    const warOffenFuerDiesesFeld = !popover.classList.contains('versteckt') && popover.dataset.feld === btn.dataset.feld;
+    popoverSchliessenKundenprofil();
+    if (!warOffenFuerDiesesFeld) popoverOeffnenKundenprofil(btn);
+  });
+});
+
+document.addEventListener('click', (e) => {
+  const popover = document.getElementById('spalten-popover');
+  if (!popover.contains(e.target) && !e.target.classList.contains('spalte-icon')) {
+    popoverSchliessenKundenprofil();
+  }
+});
 
 document.getElementById('ticket-fab').addEventListener('click', () => {
   document.getElementById('ticket-formular').classList.toggle('versteckt');

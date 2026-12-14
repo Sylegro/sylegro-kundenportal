@@ -700,3 +700,72 @@ tr:last-child td { border-bottom: none; }
   margin-left: -8px;
   border-radius: 4px;
 }
+
+/* Filter-/Sortier-Symbol neben einem Spaltentitel (z.B. "Alle Tickets") */
+th .spalte-icon {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-left: 4px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  line-height: 1;
+}
+th .spalte-icon:hover {
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+}
+th .spalte-icon.aktiv {
+  background: var(--color-primary-bg);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+/* Kleines Popover-Menu, das beim Klick auf ein Spalten-Symbol erscheint:
+   Sortieren + (je nach Spalte) eine Checkliste zum Filtern. */
+.spalten-popover {
+  position: absolute;
+  z-index: 100;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+  padding: 10px;
+  min-width: 190px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.spalten-popover .sp-sort-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--color-text);
+}
+.spalten-popover .sp-sort-btn:hover {
+  background: var(--color-primary-bg);
+}
+.spalten-popover hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 6px 0;
+}
+.spalten-popover .sp-zeile {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 2px;
+  font-size: 0.85rem;
+}
+.spalten-popover .sp-fuss {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
