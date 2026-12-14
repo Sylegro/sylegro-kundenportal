@@ -796,7 +796,7 @@ th .spalte-icon.aktiv {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-top: 14px;
+  margin: 14px 0 22px;
   background: rgba(255,255,255,.1);
   border: 1px solid rgba(255,255,255,.16);
   padding: 5px 11px;
@@ -823,8 +823,7 @@ th .spalte-icon.aktiv {
 .kp-shell .sidebar nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
 .kp-shell .sidebar nav a.active { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
 .kp-shell .sidebar nav a svg { flex-shrink: 0; }
-.kp-shell .sidebar nav a[data-benoetigt-ticket-zugriff] { justify-content: space-between; }
-.kp-shell .sidebar nav a[data-benoetigt-ticket-zugriff] > span.kp-link-label { display: flex; align-items: center; gap: 12px; }
+.kp-shell .sidebar nav a .nav-badge { margin-left: auto; }
 .kp-shell .sidebar .section-label { color: #86b2cd; margin: 20px 12px 8px; }
 .kp-shell .sidebar > div:last-child a { color: #9cc3dc; font-size: 0.85rem; border-top: 1px solid rgba(255,255,255,.12); margin-top: 8px; padding-top: 14px; }
 
