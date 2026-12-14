@@ -29,7 +29,7 @@ async function sylegroRequireLogin() {
 
   const { data: customer } = await supabaseClient
     .from('customers')
-    .select('id, firma, objekt')
+    .select('id, firma, objekt, vertragsstatus, vertrag_bis')
     .eq('id', profile.customer_id)
     .single();
 
@@ -53,7 +53,9 @@ async function sylegroRequireLogin() {
     firma: customer ? customer.firma : (profile.display_name || 'Kunde'),
     objekt: customer ? customer.objekt : '',
     services: services ? services.map(s => s.service) : [],
-    tickets: ticketZugriff
+    tickets: ticketZugriff,
+    vertragsstatus: customer ? (customer.vertragsstatus || 'aktiv') : 'aktiv',
+    vertragBis: customer ? customer.vertrag_bis : null
   };
 }
 
@@ -152,6 +154,19 @@ function sylegroApplyNavVisibility(kunde) {
   document.querySelectorAll("[data-kundenname]").forEach(el => {
     el.textContent = kunde.firma;
   });
+  document.querySelectorAll("[data-kundeninitialen]").forEach(el => {
+    el.textContent = sylegroInitialen(kunde.firma);
+  });
+}
+
+// Zwei Buchstaben fuer den Avatar-Kreis im Kundenportal, z.B. "Admeco AG"
+// -> "AA", "Testfirma" -> "TE". Rein optisch, keine echte Abkuerzungsregel.
+function sylegroInitialen(name) {
+  if (!name) return '•';
+  const woerter = name.trim().split(/\s+/).filter(Boolean);
+  if (woerter.length === 0) return '•';
+  if (woerter.length === 1) return woerter[0].slice(0, 2).toUpperCase();
+  return (woerter[0][0] + woerter[1][0]).toUpperCase();
 }
 
 // Blendet auf Admin-Seiten Elemente aus, die der aktuelle Mitarbeiter-Typ
@@ -214,15 +229,24 @@ async function sylegroTicketBenachrichtigungen(istAdmin) {
 //   sylegroTicketBadgeAnzeigen(false);  // Kundenseite
 //   sylegroTicketBadgeAnzeigen(true);   // Adminseite
 async function sylegroTicketBadgeAnzeigen(istAdmin) {
-  const badge = document.getElementById('tickets-badge');
-  if (!badge) return;
+  // Aktualisiert sowohl das Badge in der Seitenleiste (#tickets-badge, auf
+  // allen Admin- und Kundenseiten) als auch, falls vorhanden, die Glocke in
+  // der neuen Kundenportal-Kopfzeile (#tickets-badge-glocke) -- beide
+  // zeigen dieselbe echte Anzahl, keine separate Logik noetig.
+  const badges = [
+    document.getElementById('tickets-badge'),
+    document.getElementById('tickets-badge-glocke')
+  ].filter(Boolean);
+  if (badges.length === 0) return;
   const anzahl = await sylegroTicketBenachrichtigungen(istAdmin);
-  if (anzahl > 0) {
-    badge.textContent = anzahl > 99 ? '99+' : String(anzahl);
-    badge.style.display = 'inline-block';
-  } else {
-    badge.style.display = 'none';
-  }
+  badges.forEach(badge => {
+    if (anzahl > 0) {
+      badge.textContent = anzahl > 99 ? '99+' : String(anzahl);
+      badge.style.display = badge.dataset.anzeigeAls || 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  });
 }
 
 // Auf der Ticket-Detailseite aufrufen, sobald ein Ticket geoeffnet wird --

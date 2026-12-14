@@ -769,3 +769,166 @@ th .spalte-icon.aktiv {
   justify-content: space-between;
   margin-top: 8px;
 }
+
+/* =====================================================================
+   Kundenportal-Redesign (Dezember 2026), komplett unter .kp-shell
+   gekapselt -- betrifft ausschliesslich Seiten in /kunde/, die diese
+   Zusatzklasse auf dem .app-shell-Element tragen. Admin-Seiten bleiben
+   unberuehrt, da sie .kp-shell nicht verwenden. Alle Regeln ueberschreiben
+   bewusst nur innerhalb dieses Scopes bestehende Klassen (.card, table,
+   .badge, .stat-grid usw.) -- kein Markup-Wechsel in den meisten Seiten
+   noetig.
+   ===================================================================== */
+
+.kp-shell { background: #f3f6f7; }
+
+.kp-shell .sidebar {
+  width: 260px;
+  background: linear-gradient(180deg, #00609D 0%, #00335a 100%);
+  padding: 26px 16px;
+  gap: 0;
+}
+
+.kp-shell .sidebar .brand { padding: 4px 12px 22px; margin-bottom: 0; }
+.kp-shell .sidebar .brand small { color: #a9cde3; }
+
+.kp-shell .kp-kundenbadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  background: rgba(255,255,255,.1);
+  border: 1px solid rgba(255,255,255,.16);
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #eaf4fa;
+  font-weight: 600;
+}
+.kp-shell .kp-kundenbadge .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #5bd68e; flex-shrink: 0;
+}
+
+.kp-shell .sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: #cfe3f2;
+  font-size: 0.92rem;
+  font-weight: 500;
+  margin-bottom: 2px;
+}
+.kp-shell .sidebar nav a:hover { background: rgba(255,255,255,.08); color: #fff; }
+.kp-shell .sidebar nav a.active { background: rgba(255,255,255,.14); color: #fff; font-weight: 600; }
+.kp-shell .sidebar nav a svg { flex-shrink: 0; }
+.kp-shell .sidebar nav a[data-benoetigt-ticket-zugriff] { justify-content: space-between; }
+.kp-shell .sidebar nav a[data-benoetigt-ticket-zugriff] > span.kp-link-label { display: flex; align-items: center; gap: 12px; }
+.kp-shell .sidebar .section-label { color: #86b2cd; margin: 20px 12px 8px; }
+.kp-shell .sidebar > div:last-child a { color: #9cc3dc; font-size: 0.85rem; border-top: 1px solid rgba(255,255,255,.12); margin-top: 8px; padding-top: 14px; }
+
+.kp-shell .main { padding: 34px 40px 56px; max-width: none; }
+
+.kp-shell .topbar {
+  align-items: flex-start;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.kp-shell .topbar h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; }
+.kp-shell .kp-topbar-sub { color: var(--color-text-muted); font-size: 0.87rem; margin-top: 5px; }
+.kp-shell .kp-topbar-right { display: flex; align-items: center; gap: 12px; }
+
+.kp-shell .kp-icon-btn {
+  width: 38px; height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex; align-items: center; justify-content: center;
+  color: #55605c;
+  position: relative;
+}
+.kp-shell .kp-icon-btn:hover { background: #f4f6f5; }
+.kp-shell .kp-icon-btn .kp-nav-badge {
+  position: absolute; top: -5px; right: -6px;
+  background: #e4572e; color: #fff; font-size: 10.5px; font-weight: 700;
+  border-radius: 999px; min-width: 17px; height: 17px;
+  display: none; align-items: center; justify-content: center; padding: 0 4px;
+  border: 2px solid var(--color-surface);
+}
+
+.kp-shell .kp-userchip {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 6px 14px 6px 6px;
+}
+.kp-shell .kp-avatar {
+  width: 29px; height: 29px; border-radius: 8px;
+  background: var(--color-primary); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex-shrink: 0;
+}
+.kp-shell .kp-userchip-name { font-size: 0.85rem; font-weight: 600; color: var(--color-text); }
+
+.kp-shell .card {
+  border: none;
+  border-radius: 16px;
+  padding: 24px 26px 6px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.05);
+}
+.kp-shell .card h2 { font-size: 1.03rem; font-weight: 700; }
+
+.kp-shell .stat-grid { display: flex; flex-wrap: wrap; gap: 16px; }
+.kp-shell .stat-tile {
+  border: none;
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 2px 6px rgba(16,24,40,.05);
+  flex: 1 1 220px;
+  min-width: 190px;
+}
+.kp-shell .stat-tile .value { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; }
+.kp-shell .stat-tile .label { font-size: 0.82rem; }
+
+.kp-shell table { font-size: 0.9rem; }
+.kp-shell th, .kp-shell td { padding: 12px 16px; }
+.kp-shell th {
+  font-size: 0.72rem;
+  background: #fafbfb;
+  border-bottom: 1px solid #e7e9e8;
+}
+.kp-shell td { border-bottom: 1px solid #eef0ef; }
+
+.kp-shell .badge { padding: 4px 11px; font-size: 0.78rem; }
+
+.kp-shell .btn.primary {
+  background: var(--color-primary);
+  border-radius: 10px;
+  font-weight: 600;
+  padding: 10px 18px;
+}
+.kp-shell .btn.primary:hover { background: var(--color-primary-dark); }
+
+.kp-shell .wip-note {
+  border: 1px solid #f0e3c4;
+  background: #fffaf0;
+  color: #6b5414;
+  border-radius: 12px;
+}
+
+.kp-shell .progress { background: #eceeed; }
+
+.kp-shell .photo-grid .photo {
+  border: none;
+  background: var(--color-primary-bg);
+  border-radius: 10px;
+}
+
+@media (max-width: 760px) {
+  .kp-shell { flex-wrap: wrap; }
+  .kp-shell .sidebar { width: 100%; }
+  .kp-shell .main { padding: 24px 18px 48px; }
+}
