@@ -45,22 +45,23 @@
 
     <div class="card">
       <h2>Alle Kunden</h2>
-      <p class="hint">Klicke auf eine Spaltenüberschrift zum Sortieren. Klicke auf einen Kunden, um das Profil zu öffnen.</p>
+      <p class="hint">Mit dem <strong>▾</strong>-Symbol neben einem Spaltentitel kannst du sortieren und filtern. Klicke auf einen Kunden, um das Profil zu öffnen.</p>
       <table>
         <thead>
           <tr>
-            <th class="sortable" data-sort="kundennummer">Kundennr. <span class="sort-arrow">↕</span></th>
-            <th class="sortable" data-sort="firma">Firma <span class="sort-arrow">↕</span></th>
-            <th class="sortable" data-sort="objekt">Objekt <span class="sort-arrow">↕</span></th>
-            <th class="sortable" data-sort="branche">Branche <span class="sort-arrow">↕</span></th>
-            <th>Leistungen</th>
-            <th>Vertragsstatus</th>
+            <th>Kundennr. <button type="button" class="spalte-icon" data-feld="kundennummer" title="Sortieren">▾</button></th>
+            <th>Firma <button type="button" class="spalte-icon" data-feld="firma" title="Sortieren">▾</button></th>
+            <th>Objekt <button type="button" class="spalte-icon" data-feld="objekt" title="Sortieren">▾</button></th>
+            <th>Branche <button type="button" class="spalte-icon" data-feld="branche" title="Sortieren/Filtern">▾</button></th>
+            <th>Leistungen <button type="button" class="spalte-icon" data-feld="leistungen" title="Sortieren/Filtern">▾</button></th>
+            <th>Vertragsstatus <button type="button" class="spalte-icon" data-feld="vertragsstatus" title="Sortieren/Filtern">▾</button></th>
           </tr>
         </thead>
         <tbody id="kunden-body">
           <tr><td colspan="6" class="hint">Lade Kunden…</td></tr>
         </tbody>
       </table>
+      <div id="spalten-popover" class="spalten-popover versteckt"></div>
     </div>
   </main>
 </div>
@@ -70,9 +71,61 @@
 <script src="../../assets/auth.js"></script>
 <script>
   const SERVICE_LABEL = { uhr: 'Unterhaltsreinigung', spezial: 'Spezialreinigung', bau: 'Baureinigung', hauswartung: 'Hauswartung' };
+  const VERTRAG_STATUS_LABEL = { aktiv: 'Aktiv / kein Hinweis', gekuendigt: 'Gekündigt', beendet: 'Vertrag beendet' };
+  const VERTRAG_STATUS_KLASSE = { gekuendigt: 'warning', beendet: 'neutral' };
   let kundenDaten = [];
-  let sortSpalte = 'kundennummer';
-  let sortRichtung = 'asc';
+
+  // Spalten-Filter: Feld -> Set erlaubter Rohwerte, oder null = kein Filter
+  // (alle anzeigen). Kundennr./Firma/Objekt sind nur sortierbar (freier Text
+  // bzw. eindeutige Nummer), Branche/Leistungen/Vertragsstatus zusaetzlich
+  // filterbar.
+  let spaltenFilterUebersicht = {
+    branche: null,
+    leistungen: null,
+    vertragsstatus: null
+  };
+  let sortFeldUebersicht = 'kundennummer';
+  let sortRichtungUebersicht = 'asc';
+
+  function kundeServiceListe(c) {
+    return (c.customer_services || []).map(s => s.service);
+  }
+
+  function kundeVertragStatusSchluessel(c) {
+    const serviceListe = kundeServiceListe(c);
+    const hatVertragsleistung = serviceListe.includes('uhr') || serviceListe.includes('hauswartung');
+    if (hatVertragsleistung && c.vertragsstatus && c.vertragsstatus !== 'aktiv') {
+      return c.vertragsstatus;
+    }
+    return 'aktiv';
+  }
+
+  const SPALTEN_OPTIONEN_UEBERSICHT = {
+    branche: () => {
+      const werte = new Set(kundenDaten.map(c => c.branche || '__keine__'));
+      return Array.from(werte)
+        .map(w => ({ wert: w, label: w === '__keine__' ? 'Keine Angabe' : w }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    },
+    leistungen: () => {
+      const optionen = Object.keys(SERVICE_LABEL).map(k => ({ wert: k, label: SERVICE_LABEL[k] }));
+      optionen.push({ wert: '__keine__', label: 'Keine Leistungen hinterlegt' });
+      return optionen;
+    },
+    vertragsstatus: () => Object.keys(VERTRAG_STATUS_LABEL).map(k => ({ wert: k, label: VERTRAG_STATUS_LABEL[k] }))
+  };
+
+  function sortWertUebersicht(c, feld) {
+    switch (feld) {
+      case 'kundennummer': return (c.kundennummer || '').toString().toLowerCase();
+      case 'firma': return (c.firma || '').toLowerCase();
+      case 'objekt': return (c.objekt || '').toLowerCase();
+      case 'branche': return (c.branche || '').toLowerCase();
+      case 'leistungen': return kundeServiceListe(c).map(s => SERVICE_LABEL[s] || s).join(', ').toLowerCase();
+      case 'vertragsstatus': return { aktiv: 0, gekuendigt: 1, beendet: 2 }[kundeVertragStatusSchluessel(c)] ?? 0;
+      default: return '';
+    }
+  }
 
   async function ladeKunden() {
     const body = document.getElementById('kunden-body');
@@ -93,33 +146,47 @@
     const body = document.getElementById('kunden-body');
     if (kundenDaten.length === 0) {
       body.innerHTML = '<tr><td colspan="6" class="hint">Noch keine Kunden angelegt.</td></tr>';
+      spaltenIconsAktualisierenUebersicht();
       return;
     }
 
-    const sortiert = [...kundenDaten].sort((a, b) => {
-      let av = a[sortSpalte] || '';
-      let bv = b[sortSpalte] || '';
-      if (typeof av === 'string') av = av.toLowerCase();
-      if (typeof bv === 'string') bv = bv.toLowerCase();
-      if (av < bv) return sortRichtung === 'asc' ? -1 : 1;
-      if (av > bv) return sortRichtung === 'asc' ? 1 : -1;
+    let gefiltert = kundenDaten.filter(c => {
+      if (spaltenFilterUebersicht.branche && !spaltenFilterUebersicht.branche.has(c.branche || '__keine__')) return false;
+      if (spaltenFilterUebersicht.leistungen) {
+        const serviceListe = kundeServiceListe(c);
+        const werte = serviceListe.length > 0 ? serviceListe : ['__keine__'];
+        if (!werte.some(w => spaltenFilterUebersicht.leistungen.has(w))) return false;
+      }
+      if (spaltenFilterUebersicht.vertragsstatus && !spaltenFilterUebersicht.vertragsstatus.has(kundeVertragStatusSchluessel(c))) return false;
+      return true;
+    });
+
+    gefiltert.sort((a, b) => {
+      const wa = sortWertUebersicht(a, sortFeldUebersicht);
+      const wb = sortWertUebersicht(b, sortFeldUebersicht);
+      if (wa < wb) return sortRichtungUebersicht === 'asc' ? -1 : 1;
+      if (wa > wb) return sortRichtungUebersicht === 'asc' ? 1 : -1;
       return 0;
     });
 
+    if (gefiltert.length === 0) {
+      body.innerHTML = '<tr><td colspan="6" class="hint">Keine Kunden gefunden. (Prüfe die Filter-Symbole ▾ in der Kopfzeile.)</td></tr>';
+      spaltenIconsAktualisierenUebersicht();
+      return;
+    }
+
     body.innerHTML = '';
-    sortiert.forEach(c => {
-      const serviceListe = (c.customer_services || []).map(s => s.service);
+    gefiltert.forEach(c => {
+      const serviceListe = kundeServiceListe(c);
       const services = serviceListe.map(s => SERVICE_LABEL[s] || s).join(', ') || '—';
-      const hatVertragsleistung = serviceListe.includes('uhr') || serviceListe.includes('hauswartung');
-      const vertragLabel = { gekuendigt: 'Gekündigt', beendet: 'Vertrag beendet' };
-      const vertragKlasse = { gekuendigt: 'warning', beendet: 'neutral' };
+      const statusSchluessel = kundeVertragStatusSchluessel(c);
       let vertragZelle = '—';
-      if (hatVertragsleistung && c.vertragsstatus && c.vertragsstatus !== 'aktiv') {
-        let text = vertragLabel[c.vertragsstatus] || c.vertragsstatus;
+      if (statusSchluessel !== 'aktiv') {
+        let text = VERTRAG_STATUS_LABEL[statusSchluessel] || statusSchluessel;
         if (c.vertrag_bis) {
-          text += (c.vertragsstatus === 'gekuendigt' ? ' – bis ' : ' am ') + new Date(c.vertrag_bis).toLocaleDateString('de-CH');
+          text += (statusSchluessel === 'gekuendigt' ? ' – bis ' : ' am ') + new Date(c.vertrag_bis).toLocaleDateString('de-CH');
         }
-        vertragZelle = '<span class="badge ' + (vertragKlasse[c.vertragsstatus] || 'neutral') + '">' + text + '</span>';
+        vertragZelle = '<span class="badge ' + (VERTRAG_STATUS_KLASSE[statusSchluessel] || 'neutral') + '">' + text + '</span>';
       }
       const tr = document.createElement('tr');
       tr.style.cursor = 'pointer';
@@ -128,23 +195,97 @@
       body.appendChild(tr);
     });
 
-    document.querySelectorAll('th.sortable').forEach(th => {
-      th.classList.toggle('active', th.dataset.sort === sortSpalte);
-      th.querySelector('.sort-arrow').textContent = th.dataset.sort === sortSpalte ? (sortRichtung === 'asc' ? '↑' : '↓') : '↕';
+    spaltenIconsAktualisierenUebersicht();
+  }
+
+  function spaltenIconsAktualisierenUebersicht() {
+    document.querySelectorAll('.spalte-icon').forEach(btn => {
+      const feld = btn.dataset.feld;
+      const hatFilter = spaltenFilterUebersicht[feld] != null;
+      const istSort = sortFeldUebersicht === feld;
+      btn.classList.toggle('aktiv', hatFilter || istSort);
     });
   }
 
-  document.querySelectorAll('th.sortable').forEach(th => {
-    th.addEventListener('click', () => {
-      const spalte = th.dataset.sort;
-      if (sortSpalte === spalte) {
-        sortRichtung = sortRichtung === 'asc' ? 'desc' : 'asc';
-      } else {
-        sortSpalte = spalte;
-        sortRichtung = 'asc';
-      }
-      renderKunden();
+  function popoverSchliessenUebersicht() {
+    document.getElementById('spalten-popover').classList.add('versteckt');
+  }
+
+  function popoverOeffnenUebersicht(btn) {
+    const feld = btn.dataset.feld;
+    const popover = document.getElementById('spalten-popover');
+
+    let html =
+      '<button type="button" class="sp-sort-btn" data-aktion="sort-auf">▲ Aufsteigend sortieren</button>' +
+      '<button type="button" class="sp-sort-btn" data-aktion="sort-ab">▼ Absteigend sortieren</button>';
+
+    const erzeugeOptionen = SPALTEN_OPTIONEN_UEBERSICHT[feld];
+    const optionen = erzeugeOptionen ? erzeugeOptionen() : null;
+
+    if (optionen && optionen.length > 0) {
+      const aktuell = spaltenFilterUebersicht[feld];
+      html += '<hr>';
+      optionen.forEach(o => {
+        const checked = !aktuell || aktuell.has(o.wert);
+        html += '<label class="sp-zeile"><input type="checkbox" data-wert="' + o.wert + '"' + (checked ? ' checked' : '') + '> ' + o.label + '</label>';
+      });
+      html += '<div class="sp-fuss">' +
+        '<button type="button" class="btn small" data-aktion="alle">Alle</button>' +
+        '<button type="button" class="btn small" data-aktion="keine">Keine</button>' +
+        '</div>';
+    }
+
+    popover.innerHTML = html;
+    popover.dataset.feld = feld;
+    popover.classList.remove('versteckt');
+
+    const rect = btn.getBoundingClientRect();
+    popover.style.top = (window.scrollY + rect.bottom + 4) + 'px';
+    popover.style.left = (window.scrollX + rect.left) + 'px';
+
+    popover.querySelectorAll('.sp-sort-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        sortFeldUebersicht = feld;
+        sortRichtungUebersicht = (b.dataset.aktion === 'sort-auf') ? 'asc' : 'desc';
+        renderKunden();
+        popoverSchliessenUebersicht();
+      });
     });
+
+    if (optionen && optionen.length > 0) {
+      const checkboxen = () => Array.from(popover.querySelectorAll('input[type="checkbox"]'));
+      const uebernehmen = () => {
+        const ausgewaehlt = checkboxen().filter(c => c.checked).map(c => c.dataset.wert);
+        spaltenFilterUebersicht[feld] = (ausgewaehlt.length === optionen.length) ? null : new Set(ausgewaehlt);
+        renderKunden();
+      };
+      checkboxen().forEach(c => c.addEventListener('change', uebernehmen));
+      popover.querySelector('[data-aktion="alle"]').addEventListener('click', () => {
+        checkboxen().forEach(c => { c.checked = true; });
+        uebernehmen();
+      });
+      popover.querySelector('[data-aktion="keine"]').addEventListener('click', () => {
+        checkboxen().forEach(c => { c.checked = false; });
+        uebernehmen();
+      });
+    }
+  }
+
+  document.querySelectorAll('.spalte-icon').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const popover = document.getElementById('spalten-popover');
+      const warOffenFuerDiesesFeld = !popover.classList.contains('versteckt') && popover.dataset.feld === btn.dataset.feld;
+      popoverSchliessenUebersicht();
+      if (!warOffenFuerDiesesFeld) popoverOeffnenUebersicht(btn);
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    const popover = document.getElementById('spalten-popover');
+    if (!popover.contains(e.target) && !e.target.classList.contains('spalte-icon')) {
+      popoverSchliessenUebersicht();
+    }
   });
 
   async function bexioAufruf(funktionsname, erfolgstext) {
